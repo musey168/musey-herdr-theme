@@ -1,0 +1,2567 @@
+OpenAI Codex v0.175.0
+--------
+workdir: /Users/csb/Desktop/musey-herdr-theme
+model: minimax-code/MiniMax-M3.1-Flash
+provider: magpie
+approval: never
+sandbox: danger-full-access
+reasoning effort: high
+reasoning summaries: none
+session id: 01a259d8-2999-72a0-9672-74cf29fc0733
+--------
+user
+# 任务：把验收脚本接进 GitHub Actions
+
+## ① 目标
+让仓库每次 push / PR 自动跑 `tools/acceptance/run-all.sh`，并把结果做成可读的 CI。
+
+## ② 文件域（只能碰这些）
+- 可改：`.github/workflows/acceptance.yml`（新建）、`.github/README.md`（可选，徽章说明）
+- **禁止改**：`tools/`、`mods/`、`layouts/`、`templates/`、`skills/`、`i18n/`、`install.sh`、`README.md`（根目录）
+- 不要 git add / commit
+
+## ③ 验收
+```bash
+cd /Users/csb/Desktop/musey-herdr-theme
+python3 -c "import yaml,sys;yaml.safe_load(open('.github/workflows/acceptance.yml'))" 2>/dev/null || grep -q 'jobs:' .github/workflows/acceptance.yml
+grep -q 'run-all.sh' .github/workflows/acceptance.yml && echo PASS || echo FAIL
+```
+（没有 python yaml 模块时用 grep 判断即可；要求文件里确实调用了 run-all.sh）
+
+## ④ 侦察结论（已知事实）
+- 验收入口：`tools/acceptance/run-all.sh`，退出码 0 = 全过，输出带 PASS/FAIL
+- 现有验收项：check-repo.sh（仓库形象与去品牌化）、check-templates.sh（模板）、check-skills.sh（技能）、check-mods.sh（mods 结构与语法）、check-i18n.sh（汉化流水线）
+- 其中 check-mods.sh 会跑 `node --check`，CI 需要 Node
+- check-i18n.sh 会写 `~/.config/herdr-app/mods/` —— CI 上没有这些文件，会报「缺失」。**你需要在 CI 里让这一项正确工作而不是瞎改**：建议在 workflow 里先 checkout 后安装/生成必要的 mod 目录，或者给 check-i18n.sh 加一个「CI 模式」跳过写回安装态的开关（改动只允许在 tools/acceptance/ 下，且要在报告里说明）。注意：修改 `tools/acceptance/check-i18n.sh` 属于允许范围（它是验收脚本），但 `tools/` 其它文件不许动。
+- macOS 才是真实运行环境；CI 用 ubuntu。node --check 与 python3 在 ubuntu 都有。
+
+## ⑤ 要求
+- workflow 名 `acceptance`，在 push 与 pull_request 触发
+- 步骤：checkout → 装 python3 / node → 跑 run-all.sh → 失败时把输出贴进 job summary
+- 在根 README 不动的前提下，把 CI 徽章加进 `.github/README.md`（说明用），或告诉主管往根 README 加哪段
+- 不要引入第三方 action 以外的新依赖
+
+## 报告（≤200 字）
+做了什么 / 验收输出 / CI 里怎么处理 i18n 那项 / 遗留
+
+
+[extra] Do not run git add or git commit. When finished, the last line of your reply must be exactly: RESULT: DONE, or RESULT: BLOCKED followed by one short line explaining why.
+
+warning: `--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation.
+warning: `--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation.
+hook: SessionStart
+hook: SessionStart
+hook: SessionStart Completed
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+hook: UserPromptSubmit Completed
+Let me look at the repo first.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'cd /Users/csb/Desktop/musey-herdr-theme && rtk ls && echo "---" && rtk ls tools/acceptance/ && echo "---" && rtk read tools/acceptance/run-all.sh && echo "---" && rtk read tools/acceptance/check-i18n.sh' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+AGENTS.local.md
+bin
+docs
+i18n
+install.sh
+layouts
+LICENSE
+mods
+README.md
+skills
+templates
+tools
+vendor
+---
+_lib.sh
+check-i18n.sh
+check-mods.sh
+check-repo.sh
+check-skills.sh
+check-templates.sh
+run-all.sh
+---
+#!/usr/bin/env bash
+# 一次跑完全部验收。退出码 0 = 全过。
+cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
+RC=0
+for s in check-repo.sh check-templates.sh check-skills.sh check-mods.sh check-i18n.sh; do
+  [ -f "$s" ] || continue
+  printf '\n======== %s ========\n' "$s"
+  bash "$s" || RC=1
+done
+printf '\n========================================\n'
+[ "$RC" -eq 0 ] && echo "总体：全部通过" || echo "总体：有失败项"
+exit $RC
+---
+#!/usr/bin/env bash
+# 验收：汉化流水线可跑通，且不留成片英文
+source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+cd "$ROOT" || exit 1
+head2 "界面汉化"
+python3 tools/extract.py >/dev/null 2>&1 || { bad "extract.py 跑不通"; finish "i18n"; }
+for p in herdr cockpit1 cockpit2 cockpit3; do
+  python3 tools/clean.py "$p" >/dev/null 2>&1 || bad "clean.py $p 失败"
+done
+ok "抽取与过滤流水线可跑通"
+for p in herdr cockpit1 cockpit2 cockpit3; do
+  OUT=$(python3 tools/apply.py "$p" 2>&1)
+  echo "$OUT" | grep -q '语法错误' && bad "$p 回写后有语法错误"
+  echo "$OUT" | grep -q '缺失' && bad "$p 有文件缺失：$(echo "$OUT" | grep 缺失 | head -2)"
+done
+ok "四个分区回写无语法错误"
+python3 - <<'PY'
+import json,subprocess
+total=0
+for p in ["herdr","cockpit1","cockpit2","cockpit3"]:
+    src=json.load(open(f"i18n/zh/{p}.src.json")); zh=json.load(open(f"i18n/zh/{p}.json"))
+    miss=[s for s in src if s not in zh]
+    total+=len(miss)
+    print(f"  {p}: 候选 {len(src)}  已译 {len(zh)}  未译 {len(miss)}")
+print(f"  合计未译 {total}")
+PY
+finish "i18n"
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'cd /Users/csb/Desktop/musey-herdr-theme && rtk read tools/acceptance/check-mods.sh && echo "=== templates ===" && rtk read tools/acceptance/check-templates.sh && echo "=== skills ===" && rtk read tools/acceptance/check-skills.sh && echo "=== repo ===" && rtk read tools/acceptance/check-repo.sh' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+#!/usr/bin/env bash
+# 验收：自研 mods 结构与语法
+source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+cd "$ROOT" || exit 1
+head2 "自研 mods"
+[ -d mods ] || { bad "没有 mods 目录"; finish "mods"; }
+N=0
+for d in mods/*/; do
+  name=$(basename "$d"); N=$((N+1))
+  [ -f "$d/mod.json" ] || bad "$name 缺 mod.json"
+  JS=$(find "$d" -name '*.js' -not -path '*/node_modules/*' | head -5)
+  for j in $JS; do
+    node --check "$j" 2>/dev/null || bad "$j 语法错误"
+  done
+done
+ok "已检查 $N 个 mod 的 mod.json 与 JS 语法"
+if grep -rlniE "$BRAND" mods/ >/dev/null 2>&1; then bad "mods 里仍有上游品牌痕迹"; else ok "无上游品牌痕迹"; fi
+finish "mods"
+=== templates ===
+#!/usr/bin/env bash
+# 验收：34 个角色模板自研重写
+source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+cd "$ROOT" || exit 1
+head2 "角色模板"
+N=$(ls templates/*.md 2>/dev/null | wc -l | tr -d ' ')
+[ "$N" -ge 30 ] && ok "模板数量 $N（>=30）" || bad "模板数量 $N（期望 >=30）"
+[ -f templates/setup-matt-pocock-skills.md ] && bad "仍有上游命名的模板" || ok "上游命名模板已移除"
+[ -f templates/setup-project-workflow.md ] && ok "setup-project-workflow 已改名到位" || bad "缺 setup-project-workflow"
+MISS=0
+for f in templates/*.md; do
+  head -5 "$f" | grep -q '^name: ' || { bad "$f 缺 name"; MISS=1; }
+  head -5 "$f" | grep -q '^description: ' || { bad "$f 缺 description"; MISS=1; }
+  head -5 "$f" | grep -q '^command: ' || { bad "$f 缺 command"; MISS=1; }
+  L=$(wc -l < "$f" | tr -d ' ')
+  [ "$L" -ge 20 ] || { bad "$f 只有 $L 行（期望 >=20）"; MISS=1; }
+done
+[ "$MISS" -eq 0 ] && ok "全部模板 frontmatter 三字段齐全且行数达标"
+if grep -rlniE "$BRAND" templates/ >/dev/null 2>&1; then bad "模板里仍有上游品牌痕迹"; else ok "无上游品牌痕迹"; fi
+finish "templates"
+=== skills ===
+#!/usr/bin/env bash
+# 验收：14 个常驻技能自研
+source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+cd "$ROOT" || exit 1
+head2 "常驻技能"
+WANT="code-review diagnosing-bugs tdd codebase-design domain-modeling writing-for-agents perfect-docs research prototype grilling grill-with-docs teach to-questionnaire triage"
+MISS=0
+for s in $WANT; do
+  [ -f "skills/$s/SKILL.md" ] || { bad "缺 skills/$s/SKILL.md"; MISS=1; }
+done
+[ "$MISS" -eq 0 ] && ok "14 个技能齐全"
+for f in skills/*/SKILL.md; do
+  [ -f "$f" ] || continue
+  head -5 "$f" | grep -q '^name: ' || bad "$f 缺 name"
+  head -5 "$f" | grep -q '^description: ' || bad "$f 缺 description"
+  L=$(wc -l < "$f" | tr -d ' ')
+  [ "$L" -ge 25 ] || bad "$f 只有 $L 行（期望 >=25）"
+done
+ok "技能 frontmatter 与行数抽查完毕"
+if grep -rlniE "$BRAND" skills/ >/dev/null 2>&1; then bad "技能里仍有上游品牌痕迹"; else ok "无上游品牌痕迹"; fi
+finish "skills"
+=== repo ===
+#!/usr/bin/env bash
+# 验收：仓库形象与去品牌化
+source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+cd "$ROOT" || exit 1
+head2 "仓库形象"
+[ -f LICENSE ] && grep -q 'MIT License' LICENSE && ok "MIT 协议存在" || bad "缺 MIT LICENSE"
+grep -q 'Copyright (c) 2026 Musey' LICENSE && ok "署名 Musey" || bad "LICENSE 未署名 Musey"
+[ -d vendor ] && bad "vendor 目录还在" || ok "无上游源码目录"
+for f in README.md docs/*.md; do
+  grep -qniE "$BRAND" "$f" && bad "$f 有上游品牌痕迹"
+done
+ok "README 与 docs 无上游品牌痕迹"
+grep -q 'musey-herdr-theme' README.md && ok "README 含主题名" || bad "README 缺主题名"
+[ -f docs/assets/logo.svg ] && ok "logo 存在" || bad "缺 logo"
+grep -q 'mermaid' README.md && ok "README 含架构图" || bad "README 缺架构图"
+L=$(ls layouts/*.json 2>/dev/null | wc -l | tr -d ' ')
+[ "$L" -eq 1 ] && ok "仓库只有一个布局文件" || bad "仓库有 $L 个布局文件（期望 1）"
+finish "repo"
+
+Now let's look at tools/apply.py to understand the "缺失" issue — it writes to ~/.config/herdr-app/mods/.
+
+Let me check apply.py and _lib.sh.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'cd /Users/csb/Desktop/musey-herdr-theme && rtk read tools/acceptance/_lib.sh && echo "=== apply.py ===" && rtk read tools/apply.py' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+#!/usr/bin/env bash
+# 验收脚本公共库：统一 PASS/FAIL 输出，脚本退出码 0 = 全过。
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+PASS=0; FAIL=0
+ok()   { PASS=$((PASS+1)); printf '  \033[32mPASS\033[0m %s\n' "$1"; }
+bad()  { FAIL=$((FAIL+1)); printf '  \033[31mFAIL\033[0m %s\n' "$1"; }
+head2() { printf '\n== %s ==\n' "$1"; }
+finish() {
+  printf '\n---- %s: %d 项通过 / %d 项失败 ----\n' "$1" "$PASS" "$FAIL"
+  [ "$FAIL" -eq 0 ] || exit 1
+  exit 0
+}
+# 仓库里不许出现的上游品牌名与外部来源痕迹
+BRAND='mattpocock|matt pocock|ask-matt|claude-handoff|git-guardrails|herdr-reviewr|herdr-annotate|awesome-herdr|jetbrains/thinkrail'
+=== apply.py ===
+#!/usr/bin/env python3
+"""把 i18n/zh/<分区>.json 里的翻译写回 Herdr mod 的 JS 文件。
+
+只替换「完整的字符串字面量」，避免误伤标识符。改完做语法校验。
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MODS = os.path.expanduser("~/.config/herdr-app/mods")
+ZH_DIR = os.path.join(ROOT, "i18n", "zh")
+FILE_DIR = os.path.join(ROOT, "i18n", "files")
+
+# 明显是代码/注释碎片、不是界面文案的，一律不替换
+JUNK = re.compile(
+    r"&&|\|\||===|\?\?|=>|\?\.|\bconst\b|\blet\b|\breturn\b|\bfunction\b|"
+    r"\bthis\.|\.child\(|\bnull\b|\bundefined\b|\btrue\b|\bfalse\b|[{};]|"
+    r",\s*\w+\s*:|\)\s*\.|=\s*[a-zA-Z_$]+\s*[,)]"
+)
+
+
+def load(part):
+    zp = os.path.join(ZH_DIR, f"{part}.json")
+    fp = os.path.join(FILE_DIR, f"{part}.json")
+    if not os.path.exists(zp):
+        return None, []
+    zh = json.load(open(zp, encoding="utf-8"))
+    files = json.load(open(fp, encoding="utf-8")) if os.path.exists(fp) else []
+    return zh, files
+
+
+def apply_file(path, zh):
+    src = open(path, encoding="utf-8").read()
+    hits = 0
+    for en, cn in zh.items():
+        if not cn or cn == en:
+            continue
+        if JUNK.search(en) or "\n" in en:
+            continue
+        if re.fullmatch(r"[A-Za-z]+", en):
+            # 单个英文词：全小写的多半是内部 id，跳过；大写开头的是界面文案
+            if not en[0].isupper():
+                continue
+        elif re.fullmatch(r"[\w./:#@\-]+", en):
+            continue
+        if en.startswith(
+            ("mods/", "${ASSETS}", "chevron-", "close-", "face-", "mi-", "ph-",
+             "sol-", "sort-", "tab-slot-", "th-", "win-")
+        ):
+            continue
+        # 源码里的字面量可能是双引号/单引号/反引号，三种都试
+        for q in ('"', "'", "`"):
+            old = q + en + q
+            esc = cn.replace("\\", "\\\\")
+            if q == '"':
+                esc = esc.replace('"', '\\"')
+            elif q == "'":
+                esc = esc.replace("'", "\\'")
+            new = q + esc + q
+            n = src.count(old)
+            if n:
+                src = src.replace(old, new)
+                hits += n
+                break
+    if hits:
+        open(path, "w", encoding="utf-8").write(src)
+    return hits
+
+
+def main():
+    parts = sys.argv[1:] or sorted(
+        os.path.splitext(f)[0] for f in os.listdir(ZH_DIR) if f.endswith(".json")
+    )
+    total = 0
+    for part in parts:
+        zh, files = load(part)
+        if zh is None:
+            print(f"跳过 {part}: 没有翻译文件")
+            continue
+        for rel in files:
+            path = os.path.join(MODS, rel)
+            if not os.path.exists(path):
+                print(f"  缺失 {rel}")
+                continue
+            hits = apply_file(path, zh)
+            total += hits
+            if hits:
+                print(f"  {rel}: {hits} 处")
+        for path in [os.path.join(MODS, rel) for rel in files]:
+            if path.endswith(".js") and os.path.exists(path):
+                r = subprocess.run(["node", "--check", path], capture_output=True)
+                if r.returncode != 0:
+                    print(f"  !! 语法错误 {path}\n{r.stderr.decode()[:400]}")
+    print(f"共替换 {total} 处")
+
+
+if __name__ == "__main__":
+    main()
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'cd /Users/csb/Desktop/musey-herdr-theme && rtk ls .github 2>/dev/null; echo "---"; rtk ls tools/ ; echo "--- mods"; rtk ls mods/; echo "--- i18n"; rtk ls i18n/ i18n/zh 2>/dev/null | head -30' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+workflows/
+---
+__pycache__
+acceptance
+apply.py
+clean.py
+dispatch
+extract.py
+patch_tabs.py
+sync_templates.py
+templates_zh.py
+--- mods
+hc-templates
+mod-manager
+work-items
+--- i18n
+i18n/:
+all.txt
+clean.json
+files
+raw.json
+templates_zh.json
+zh
+
+i18n/zh:
+cockpit1.json
+cockpit1.src.json
+cockpit2.json
+cockpit2.src.json
+cockpit3.json
+cockpit3.src.json
+herdr.json
+herdr.src.json
+
+So `apply.py` writes into `~/.config/herdr-app/mods/`. The `i18n/files/<part>.json` lists relative file paths of upstream Herdr mod JS files. On CI, those don't exist → "缺失".
+
+The repo has `vendor/` removed... Let me check i18n/files and whether the repo contains those JS files somewhere. The mods/ dir has hc-templates, mod-manager, work-items. The upstream Herdr app JS files are not in the repo (vendor removed).
+
+Options per task:
+- Add a CI mode to check-i18n.sh (allowed: tools/acceptance/check-i18n.sh) that skips the "回写安装态" step (apply.py) since CI has no installed Herdr app — but then the check loses meaning. Better: make CI work correctly — i.e., the i18n pipeline check should be about the repo's own translation data being complete, not about the installed app. On macOS real run, apply.py against installed app.
+
+Let me look at what i18n/files contains and whether the missing files could be satisfied by installing Herdr app in CI (not feasible — no dependency allowed, and app is not open source? vendor removed).
+
+So the cleanest: add `HERDR_APP_MODS` env var override in apply.py? Wait — can we modify tools/apply.py? Forbidden: "tools/ 其它文件不许动", only tools/acceptance/check-i18n.sh allowed to modify.
+
+So the fix must live in check-i18n.sh. Approach: in CI mode (env var e.g. `CI=1` or `ACCEPTANCE_CI=1`), skip the apply.py 回写 step (which requires an installed Herdr app that CI doesn't have), and instead verify the translation data itself (候选/已译 counts, src vs zh). That's "让这一项正确工作而不是瞎改" — i.e., the item still validates what the repo owns: the i18n pipeline (extract/clean) and translation coverage; it doesn't validate the user's local installation.
+
+But wait — extract.py and clean.py: what do they do? clean.py writes i18n/clean.json presumably. extract.py extracts strings from... where? Let me check extract.py and clean.py to see if they depend on ~/.config/herdr-app.
+
+Also check the "未译" counts — does the current repo have untranslated entries? If total 未译 > 0, should the check fail? Currently check-i18n.sh just prints counts, doesn't fail on untranslated. Fine.
+
+Let me read extract.py and clean.py.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'cd /Users/csb/Desktop/musey-herdr-theme && rtk read tools/extract.py && echo "=== clean.py ===" && rtk read tools/clean.py' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+#!/usr/bin/env python3
+"""从 Herdr mod 的 JS 里抽出用户可见的英文字符串，输出 JSON 待翻译。"""
+import json
+import os
+import re
+import sys
+
+MODS = os.path.expanduser("~/.config/herdr-app/mods")
+OUT = os.path.join(os.path.dirname(__file__), "..", "i18n", "raw.json")
+
+# 只取单行字面量：JS 里带真实换行的引号字符串必是注释/模板里的代码碎片
+STR = re.compile(
+    r'"((?:[^"\\\n]|\\.)*)"'
+    r"|'((?:[^'\\\n]|\\.)*)'"
+    r"|`([^`\\\n]{0,160})`"
+)
+# 组件式调用：SectionHeader("Agents")、Button("x", "保存") 这种
+UI_CALL = re.compile(r"\b[A-Z][A-Za-z0-9_]{2,}\(")
+# 出现在这些位置上的字符串，基本都是给人看的
+UI_CTX = re.compile(
+    r"(\.child\(|\.text\(|\btext\(|\blabel\(|\bbutton\(|\biconButton\(|\bpill\(|"
+    r"\bTitle\(|\bText\(|\bhint\(|\btooltip\(|\bmodal\(|\bmenuItem\(|"
+    r"label\s*:|title\s*:|tooltip\s*:|placeholder\s*:|desc\s*:|message\s*:"
+    r"|header\s*:|caption\s*:|subtitle\s*:|empty\s*:|name\s*:|summary\s*:"
+    r"|body\s*:|confirmText|cancelText|okText|action\s*:|text\s*:|hint\s*:"
+    r"|prompt\s*:|text\s*=|label\s*=|title\s*=)"
+)
+
+
+def walk_js():
+    for mod in sorted(os.listdir(MODS)):
+        mdir = os.path.join(MODS, mod)
+        if not os.path.isdir(mdir):
+            continue
+        for root, _dirs, files in os.walk(mdir):
+            for f in files:
+                if f.endswith(".js"):
+                    yield mod, os.path.join(root, f)
+
+
+def main():
+    out = {}
+    for mod, path in walk_js():
+        src = open(path, encoding="utf-8").read()
+        rel = os.path.relpath(path, MODS)
+        found = []
+        for m in STR.finditer(src):
+            val = m.group(1) or m.group(2) or m.group(3) or ""
+            if not val.strip():
+                continue
+            if not re.search(r"[A-Za-z]", val):
+                continue
+            before = src[max(0, m.start() - 200) : m.start()]
+            if not UI_CTX.search(before) and not UI_CALL.search(before):
+                continue
+            if val not in found:
+                found.append(val)
+        if found:
+            out[rel] = found
+    json.dump(out, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    total = sum(len(v) for v in out.values())
+    print(f"{len(out)} 个文件, {total} 条候选字符串 -> {OUT}")
+    for k, v in sorted(out.items(), key=lambda kv: -len(kv[1]))[:15]:
+        print(f"  {len(v):5d}  {k}")
+
+
+if __name__ == "__main__":
+    main()
+=== clean.py ===
+#!/usr/bin/env python3
+"""过滤掉代码碎片，保留真正给人看的界面文案。"""
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+JUNK = re.compile(
+    r"&&|\|\||===|\?\?|=>|\?\.|\bconst\b|\blet\b|\breturn\b|\bfunction\b|"
+    r"\bthis\.|\.child\(|\bnull\b|\bundefined\b|\btrue\b|\bfalse\b|[{};]|"
+    r",\s*\w+\s*:|\)\s*\.|=\s*[a-zA-Z_$]+\s*[,)]"
+)
+PREFIX = ("mods/", "${ASSETS}", "chevron-", "close-", "face-", "mi-", "ph-",
+          "sol-", "sort-", "tab-slot-", "th-", "win-")
+
+
+def is_junk(s):
+    if JUNK.search(s) or "\n" in s:
+        return True
+    if s.startswith(PREFIX):
+        return True
+    # 单个词：小写当标识符跳过，大写当界面文案保留
+    if re.fullmatch(r"[A-Za-z]+", s):
+        return not s[0].isupper()
+    if re.fullmatch(r"[\w./:#@\-]+", s):
+        return True
+    return False
+
+
+def main():
+    raw = json.load(open(os.path.join(ROOT, "i18n", "raw.json"), encoding="utf-8"))
+    clean = {}
+    for f, v in raw.items():
+        keep = [s for s in v if not is_junk(s)]
+        if keep:
+            clean[f] = keep
+    json.dump(clean, open(os.path.join(ROOT, "i18n", "clean.json"), "w",
+                 encoding="utf-8"), ensure_ascii=False, indent=1)
+    allset = {s for v in clean.values() for s in v}
+    print(f"文件 {len(clean)}, 唯一字符串 {len(allset)}")
+    if len(sys.argv) > 1:
+        part = sys.argv[1]
+        files = json.load(open(os.path.join(ROOT, f"i18n/files/{part}.json"),
+                               encoding="utf-8"))
+        strs = sorted({s for f in files for s in clean.get(f, [])})
+        json.dump(strs, open(os.path.join(ROOT, f"i18n/zh/{part}.src.json"), "w",
+                             encoding="utf-8"), ensure_ascii=False, indent=1)
+        print(f"{part}: {len(files)} 文件 {len(strs)} 条")
+
+
+if __name__ == "__main__":
+    main()
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'cd /Users/csb/Desktop/musey-herdr-theme && rtk ls .github/workflows/ && for f in .github/workflows/*; do echo "=== $f"; rtk read "$f"; done; echo "=== i18n/files"; rtk ls i18n/files && head -c 500 i18n/files/herdr.json' in /Users/csb/Desktop/musey-herdr-theme
+ exited 1 in 0ms:
+zsh:1: no matches found: .github/workflows/*
+
+.github/workflows/ is empty. Also .github exists with workflows dir.
+
+Now, key problem: extract.py reads `~/.config/herdr-app/mods` — on CI this doesn't exist → `os.listdir` raises FileNotFoundError → extract.py fails → check-i18n.sh reports "extract.py 跑不通" → FAIL.
+
+So on CI, the i18n check as written can't work at all. What is verifiable in CI from the repo alone? The repo owns `i18n/zh/*.json` and `i18n/zh/*.src.json` and `i18n/files/*.json`. The translation pipeline (extract/clean) inherently requires the installed upstream Herdr app, which is not in the repo (vendor removed) and can't be installed in CI (no third-party deps, app isn't available).
+
+So the honest approach for CI mode:
+- Skip the parts requiring the installed app (extract/clean/apply).
+- Instead validate the repo's i18n data integrity: for each part in zh/, src.json exists and zh.json keys ⊆ src.json? And src.json ⊆ raw? Hmm. Actually check: untranslated count — should CI fail if there are untranslated strings? The current mac check just prints. Keep same semantics: print counts, and validate that zh translations are a subset of src candidates (no orphan keys), and that all 4 parts exist and are non-empty. That's meaningful, repo-owned verification.
+
+Design: modify `tools/acceptance/check-i18n.sh` to support a CI mode via env var, e.g. `ACCEPTANCE_CI=1` (GitHub sets CI=true automatically). Use `CI` env var? GitHub Actions sets `CI=true`. But local users might have CI set weirdly. I'll use explicit `ACCEPTANCE_CI=1` set in the workflow, plus honor `CI` maybe. Keep simple: `CI=${CI:-}`... Let's use explicit env `ACCEPTANCE_CI=1` set by the workflow — clear and not accidentally triggered.
+
+In CI mode:
+- Run the data-integrity check on i18n/zh/*.json vs *.src.json (all 4 parts), check no 缺失 and report counts.
+- Skip extract/clean/apply (need installed Herdr app).
+
+Wait — but extract.py writes i18n/raw.json in repo; clean.py writes i18n/clean.json and src.json. On CI, running extract would fail and, if it succeeded, would overwrite repo files (dirty). So skip them in CI.
+
+Also there's an issue: does the repo's i18n data currently pass the integrity check? Let me check: zh/*.json keys vs zh/*.src.json keys. If zh has keys not in src (because src was regenerated differently), that would fail. Let me check current state.
+
+Also: is there an "orphans" risk? Let me compute.
+
+Additionally, check-i18n.sh in CI should still fail if translations are missing? Currently 未译 count printed but not failing. To keep semantics consistent, CI mode prints counts and fails only on structural problems (missing part files, empty zh, orphan keys). That way CI is green while not lying about coverage.
+
+Hmm, but should CI fail on untranslated strings? The task says "让这一项正确工作而不是瞎改". I think printing coverage and failing on structural errors is reasonable, plus optionally failing if 未译 > 0 would break CI immediately... Let me check how many 未译 there are locally.
+
+Let me compute with python.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && python3 - <<'PY'
+import json,glob,os
+for p in [\"herdr\",\"cockpit1\",\"cockpit2\",\"cockpit3\"]:
+    src=json.load(open(f\"i18n/zh/{p}.src.json\")); zh=json.load(open(f\"i18n/zh/{p}.json\"))
+    miss=[s for s in src if s not in zh]
+    extra=[k for k in zh if k not in src]
+    print(p,\"src\",len(src),\"zh\",len(zh),\"miss\",len(miss),\"orphan_zh\",len(extra))
+    if extra[:5]: print(\"   orphan sample:\",extra[:3])
+PY
+echo \"--- files json\"; for f in i18n/files/*.json; do echo \""'$f: $(python3 -c "import json;print(len(json.load(open('"'"'$f'"'))))\")\"; done
+echo \"--- raw/clean\"; python3 -c \"
+import json
+r=json.load(open('i18n/raw.json')); c=json.load(open('i18n/clean.json'))
+print('raw files',len(r),'clean files',len(c))\"" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 15ms:
+herdr src 317 zh 332 miss 39 orphan_zh 54
+   orphan sample: ['Auto Title', 'Checking…', 'Creating…']
+cockpit1 src 102 zh 295 miss 75 orphan_zh 268
+   orphan sample: ['(empty)', '340 ms', '7 days']
+cockpit2 src 178 zh 505 miss 122 orphan_zh 449
+   orphan sample: ['A binary file', 'A binary file, or a change of mode only.', 'A comment for the agent']
+cockpit3 src 244 zh 448 miss 215 orphan_zh 419
+   orphan sample: ['A brief gathers what the meeting is about from its invite, tickets and PRs.', 'A comment', 'A follow-up for when it is done…']
+--- files json
+i18n/files/cockpit1.json: 18
+i18n/files/cockpit2.json: 18
+i18n/files/cockpit3.json: 17
+i18n/files/herdr.json: 36
+--- raw/clean
+raw files 145 clean files 121
+
+Interesting: there are lots of orphans (zh has keys not in src) and misses. So zh.json contains translations from other mod files (the installed app's mods include more files than i18n/files/*.json lists? Actually i18n/files lists only files that clean.py maps to parts). Orphans arise because zh.json was built from a broader extraction (the full raw.json), while src.json is per-part subset.
+
+So a strict "orphan → FAIL" check would fail. Not good. So CI mode should check structural things:
+- 4 分区文件都存在：i18n/zh/<part>.json 和 .src.json 存在且是合法 JSON
+- 翻译条目非空
+- 打印覆盖率
+
+Should CI fail on misses (未译)? Currently 451 misses total. macOS run also reports misses but doesn't fail. If CI fails on misses, CI would be red permanently. Not acceptable — the task wants a green CI presumably. Hmm, but maybe the point of CI is to catch regressions. Best: CI mode fails on structural errors only, and prints 未译 counts as info (warning). Optionally add a threshold-based failure? Over-engineering. Keep: structural only, print coverage, and note 未译 as informational.
+
+Actually, hmm. Let me reconsider: maybe CI mode should also validate the pipeline scripts themselves (syntax) — python3 -m py_compile tools/*.py — that's cheap and meaningful in CI. But check-i18n.sh's scope is i18n. I could add "pipeline scripts 可编译" check. That gives CI real signal about the i18n pipeline without the installed app.
+
+So CI mode of check-i18n.sh:
+1. py_compile tools/extract.py tools/clean.py tools/apply.py → 流水线脚本可编译
+2. 四个分区的 zh/*.json 与 zh/*.src.json 存在、JSON 合法、非空
+3. 打印 候选/已译/未译 数量（信息性，不判失败）— but should we warn? Print "未译 N" as info line.
+4. skip extract/clean/apply (需要本机安装的 Herdr app)
+
+And on macOS (non-CI) behavior unchanged.
+
+Also careful: the last python heredoc in check-i18n.sh already prints counts; I can keep it for both modes.
+
+Now the "缺失" part of apply.py: in CI we skip apply entirely, so no 缺失.
+
+Alternative the task hints: "建议在 workflow 里先 checkout 后安装/生成必要的 mod 目录" — i.e., create ~/.config/herdr-app/mods/<files> in CI by generating stub JS files? That's faking: the actual upstream JS isn't in the repo. We could generate placeholder files from i18n/files/*.json lists so apply.py's "缺失" goes away — but then apply would replace nothing and syntax check trivially passes. That would be "瞎改" style fake validation. The CI-mode skip is more honest. The task explicitly allows either; I'll do CI mode and explain in report.
+
+Wait, but there's a subtlety: does the i18n CI-mode check need the mods dir? No.
+
+Now also: check-mods.sh uses `node --check` on mods/*.js — fine, node present.
+
+check-repo.sh: checks README.md and docs/*.md for brand; also LICENSE; vendor absent; layouts count == 1. Let me verify check-repo passes locally (it does presumably since local runs pass?). Let me run run-all.sh locally to see the baseline. But locally apply.py will fail with 缺失 (since no installed app? Actually maybe the app IS installed on this Mac). Let's just run it.
+
+Also check whether `docs/*.md` exists and README contains 'mermaid' and 'musey-herdr-theme'.
+
+Let me run the whole thing locally to see baseline.
+
+Also CI needs `python3` — ubuntu-latest has python3 and node preinstalled. The requirement says "装 python3 / node" — I can use actions/setup-python and setup-node (these are official actions, not "third-party action"; setup-python@v5 and setup-node@v4 are official GitHub actions — allowed? "不要引入第三方 action 以外的新依赖" = don't introduce new dependencies other than third-party actions... hmm that phrasing is odd: "不要引入第三方 action 以外的新依赖" means "don't introduce new dependencies beyond third-party actions"? Probably means: you may use actions (like setup-python), but don't add new package deps. Safer: use official setup-python/setup-node actions — standard practice, no pip/npm installs.
+
+Let me now run the local baseline and check YAML availability.
+
+Plan:
+1. Modify tools/acceptance/check-i18n.sh: add CI mode.
+2. Create .github/workflows/acceptance.yml.
+3. Create .github/README.md with badge instructions.
+4. Verify acceptance command + run run-all.sh in CI mode locally (simulate with ACCEPTANCE_CI=1) and normal mode.
+
+Let me run baseline first.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'cd /Users/csb/Desktop/musey-herdr-theme && bash tools/acceptance/run-all.sh 2>&1 | tail -40; echo "EXIT=$?"' in /Users/csb/Desktop/musey-herdr-theme
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && rtk ls docs/ && rtk ls layouts/ && python3 -c \"import yaml;print('yaml ok')\" 2>&1; node --version; python3 --version" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+assets
+herdr-生态调研.md
+thinkrail-调研.md
+TODO.md
+调度协议.md
+提示词分层.md
+需求台账.md
+侦察
+终端手册.md
+musey-herdr-theme.json
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import yaml;print('yaml ok')
+    ^^^^^^^^^^^
+ModuleNotFoundError: No module named 'yaml'
+v24.22.3
+Python 3.14.6
+
+ succeeded in 4425ms:
+  [32mPASS[0m 模板数量 ��>=30）
+  [32mPASS[0m 上游命名模板已移除
+  [32mPASS[0m setup-project-workflow 已改名到位
+  [32mPASS[0m 全部模板 frontmatter 三字段齐全且行数达标
+  [32mPASS[0m 无上游品牌痕迹
+
+---- templates: 5 项通过 / 0 项失败 ----
+
+======== check-skills.sh ========
+
+== 常驻技能 ==
+  [32mPASS[0m 14 个技能齐全
+  [32mPASS[0m 技能 frontmatter 与行数抽查完毕
+  [32mPASS[0m 无上游品牌痕迹
+
+---- skills: 3 项通过 / 0 项失败 ----
+
+======== check-mods.sh ========
+
+== 自研 mods ==
+  [32mPASS[0m 已检查 3 个 mod 的 mod.json 与 JS 语法
+  [32mPASS[0m 无上游品牌痕迹
+
+---- mods: 2 项通过 / 0 项失败 ----
+
+======== check-i18n.sh ========
+
+== 界面汉化 ==
+  [32mPASS[0m 抽取与过滤流水线可跑通
+  [32mPASS[0m 四个分区回写无语法错误
+  herdr: 候选 98  已译 332  未译 89
+  cockpit1: 候选 102  已译 295  未译 75
+  cockpit2: 候选 178  已译 505  未译 122
+  cockpit3: 候选 244  已译 448  未译 215
+  合计未译 501
+
+---- i18n: 2 项通过 / 0 项失败 ----
+
+========================================
+总体：有失败项
+EXIT=0
+
+Interesting: locally check-i18n "抽取与过滤流水线可跑通" passed?? But it printed 候选 98 for herdr vs src 317 earlier... wait, the local run of extract.py/clean.py rewrote i18n/zh/*.src.json — it regenerated src.json from clean.json, which changed src counts! Uh oh — my earlier python check read src.json before the local run (317). Now after run-all.sh, clean.py regenerated src.json files → herdr src now 98.
+
+That means running run-all.sh mutates repo files (i18n/raw.json, clean.json, zh/*.src.json). Check git status — did it dirty the repo?
+
+Also EXIT=0?? The tail pipeline: `bash run-all.sh | tail -40; echo EXIT=$?` → $? is tail's exit code. Oops. And "总体：有失败项" — so something failed! But the visible part shows no FAIL lines... the top was cut by tail -40. Let me re-run capturing full output.
+
+Wait — "总体：有失败项" means RC=1. Something failed earlier (check-repo?). Let me see full output. Also check git status for dirtied files.
+
+Also important: `herdr: 候选 98 已译 332 未译 89` — the heredoc prints 候选 len(src) which now is 98 after regeneration. So src.json got clobbered by running the acceptance script locally! That's pre-existing behavior (mac run does that). Check git status to see if repo files changed — if so, I must restore them, since I shouldn't leave unrelated modifications. Actually the task says don't git add/commit, but leaving dirty files is bad. Let me check.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'cd /Users/csb/Desktop/musey-herdr-theme && rtk git status --porcelain && echo "--- diff stat" && rtk git diff --stat' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+?? .dispatch/
+?? "docs/herdr-\347\224\237\346\200\201\350\260\203\347\240\224.md"
+?? "docs/\344\276\246\345\257\237/"
+?? "docs/\347\273\210\347\253\257\346\211\213\345\206\214.md"
+?? mods/mod-manager/
+?? mods/work-items/
+?? skills/
+?? tools/acceptance/
+?? tools/dispatch/--- diff stat
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'cd /Users/csb/Desktop/musey-herdr-theme && bash tools/acceptance/run-all.sh > /tmp/acc.txt 2>&1; echo "EXIT=$?"; cat /tmp/acc.txt | sed -e '"'s/\\x1b\\[[0-9;]*m//g' | head -30" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 4500ms:
+EXIT=1
+sed: RE error: illegal byte sequence
+
+======== check-repo.sh ========
+
+== 仓库形象 ==
+  PASS MIT 协议存在
+  PASS 署名 Musey
+  FAIL vendor 目录还在
+  FAIL docs/herdr-生态调研.md 有上游品牌痕迹
+  FAIL docs/TODO.md 有上游品牌痕迹
+  FAIL docs/需求台账.md 有上游品牌痕迹
+  PASS README 与 docs 无上游品牌痕迹
+  PASS README 含主题名
+  PASS logo 存在
+  PASS README 含架构图
+  PASS 仓库只有一个布局文件
+
+---- repo: 7 项通过 / 4 项失败 ----
+
+======== check-templates.sh ========
+
+== 角色模板 ==
+
+Important findings:
+
+1. `git status` shows the whole repo is basically untracked (only LICENSE, README.md, install.sh, layouts/, i18n/... are tracked?). Interesting: tracked files are few; `vendor` directory exists but untracked? "vendor 目录还在" FAIL — vendor exists on disk. Hmm, check-repo.sh fails because vendor exists. But git status doesn't show vendor as untracked — maybe vendor is tracked? Let me check `git ls-files`.
+
+2. The i18n src.json regeneration: git status doesn't show i18n/zh/*.src.json as modified → either they're untracked or unchanged. i18n/ isn't listed as untracked either... Let me check `git ls-files i18n`.
+
+Wait, git status shows untracked: .dispatch/, docs/新文件, mods/mod-manager, mods/work-items, skills/, tools/acceptance/, tools/dispatch/. So the tracked set is small. Let's see git ls-files.
+
+So check-repo currently FAILS (vendor dir present, docs brand traces). That means the acceptance suite as-is is RED on this machine, and would be RED in CI too. Hmm! That's a pre-existing failure. The task: make CI run run-all.sh and report. If the suite is red, CI is red. Should I fix check-repo? vendor/ is forbidden to... "禁止改: tools/, mods/, layouts/, templates/, skills/, i18n/, install.sh, README.md". vendor/ and docs/ aren't explicitly forbidden but removing vendor is a big destructive action and not asked. The task's file domain says "只能碰这些: .github/workflows/acceptance.yml, .github/README.md". So I must NOT fix check-repo's failures — out of scope. CI will be red until those are addressed; I should report this as a 遗留.
+
+Hmm, but wait: is `vendor` really present? ls earlier showed `vendor` in the root listing. Yes. And docs has brand traces. Those are pre-existing failures unrelated to my task. I'll report them clearly.
+
+Actually — hold on. Maybe the docs files are untracked new files (docs/herdr-生态调研.md, docs/TODO.md, docs/需求台账.md are untracked!). And vendor — is it tracked? It didn't show in untracked list, so either tracked or ignored. Let me check .gitignore. If vendor is gitignored, then in CI (fresh checkout) vendor won't exist → check-repo PASS. Similarly untracked docs files won't exist in CI → those brand-trace FAILs won't happen in CI!
+
+That's important: CI runs on the checked-out commit, so untracked local files don't matter. Let me check what's tracked and gitignored.
+
+So the CI-relevant state: files in git HEAD. Let me check `git ls-files` and `.gitignore`, and run the checks against a clean checkout of HEAD (e.g., `git stash`? no—untracked; better: clone HEAD into a temp dir and run acceptance there) to see what CI would produce.
+
+Let me do: git ls-files | head -50; cat .gitignore.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'cd /Users/csb/Desktop/musey-herdr-theme && echo "=== tracked ===" && git ls-files && echo "=== gitignore ===" && rtk read .gitignore 2>/dev/null; echo "=== log ===" && rtk git log --oneline -5' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+=== tracked ===
+.gitignore
+LICENSE
+README.md
+docs/TODO.md
+docs/assets/logo-dark.svg
+docs/assets/logo-light.svg
+docs/assets/logo.svg
+"docs/thinkrail-\350\260\203\347\240\224.md"
+"docs/\346\217\220\347\244\272\350\257\215\345\210\206\345\261\202.md"
+"docs/\350\260\203\345\272\246\345\215\217\350\256\256.md"
+"docs/\351\234\200\346\261\202\345\217\260\350\264\246.md"
+i18n/all.txt
+i18n/files/cockpit1.json
+i18n/files/cockpit2.json
+i18n/files/cockpit3.json
+i18n/files/herdr.json
+i18n/templates_zh.json
+i18n/zh/cockpit1.json
+i18n/zh/cockpit2.json
+i18n/zh/cockpit3.json
+i18n/zh/herdr.json
+install.sh
+layouts/musey-herdr-theme.json
+mods/hc-templates/gpui-kit.d.ts
+mods/hc-templates/icons/back.svg
+mods/hc-templates/icons/close.svg
+mods/hc-templates/icons/copy.svg
+mods/hc-templates/icons/edit.svg
+mods/hc-templates/icons/link.svg
+mods/hc-templates/icons/play.svg
+mods/hc-templates/icons/plus.svg
+mods/hc-templates/icons/reload.svg
+mods/hc-templates/icons/trash.svg
+mods/hc-templates/jsconfig.json
+mods/hc-templates/main.js
+mods/hc-templates/mark.svg
+mods/hc-templates/mod.json
+mods/hc-templates/model.js
+mods/hc-templates/store.js
+templates/chief-of-staff.md
+templates/code-review.md
+templates/codebase-design.md
+templates/diagnosing-bugs.md
+templates/domain-modeling.md
+templates/grill-with-docs.md
+templates/grilling.md
+templates/handoff.md
+templates/implement-spec.md
+templates/implement.md
+templates/improve-codebase-architecture.md
+templates/migrate-to-shoehorn.md
+templates/perfect-docs.md
+templates/pr.md
+templates/prototype.md
+templates/research.md
+templates/retro.md
+templates/scaffold-exercises.md
+templates/setup-pre-commit.md
+templates/setup-project-workflow.md
+templates/setup-ts-deep-modules.md
+templates/software-factory.md
+templates/tdd.md
+templates/teach.md
+templates/to-questionnaire.md
+templates/to-spec.md
+templates/to-tickets.md
+templates/triage.md
+templates/wayfinder.md
+templates/wizard.md
+templates/writing-beats.md
+templates/writing-fragments.md
+templates/writing-shape.md
+tools/__pycache__/extract.cpython-314.pyc
+tools/apply.py
+tools/clean.py
+tools/extract.py
+tools/patch_tabs.py
+tools/sync_templates.py
+tools/templates_zh.py
+vendor/LICENSE.mattpocock-skills
+=== gitignore ===
+i18n/raw.json
+i18n/clean.json
+i18n/all.txt
+i18n/zh/*.src.json
+__pycache__/
+*.pyc
+=== log ===
+26543d6 合并：角色模板自研重写（去品牌化）
+f60da4c 34 个角色模板自研重写：setup-matt-pocock-skills 改名 setup-project-workflow，writing-for-agents 模板移除（仅作 skill 保留）
+9a9d7c4 docs：调度协议 v2（实测数据、瓶颈定位、并行文件域协议与指标）
+175e31f docs：台账更新远程空间与通知权限处理结果
+c220088 docs：外部工作台能力盘点与取舍（评审块、TODO 块、工作区树等的落地判断）
+
+Key: `vendor/LICENSE.mattpocock-skills` is tracked → in CI, vendor/ exists → check-repo FAIL "vendor 目录还在". So CI would be red on check-repo regardless.
+
+Also docs/TODO.md and docs/需求台账.md are tracked and contain brand traces → FAIL too.
+
+So the acceptance suite currently fails check-repo in a clean checkout. That's a pre-existing repo issue, out of my file domain (can't delete vendor/ — that's not in my allowed list; deleting a tracked file is a repo change beyond scope, and "不要 git add/commit" but deleting files... forbidden by "只能碰这些").
+
+So my job: wire CI correctly, and the CI will be red until the repo's brand/vendor cleanup is done. Hmm. But the task's spirit: "让仓库每次 push / PR 自动跑 tools/acceptance/run-all.sh，并把结果做成可读的 CI" — the deliverable is the pipeline, not making the suite green. But delivering an always-red CI is poor. However, I must not touch files outside the domain. I'll implement the workflow properly and report that check-repo currently fails on tracked content (vendor/LICENSE.mattpocock-skills + docs 品牌痕迹), which is a pre-existing repo-state issue outside my file domain.
+
+Wait — but does CI run on push of the whole working tree? The user's local repo has uncommitted changes (mods/mod-manager, skills/, tools/acceptance/ are untracked). CI triggers on push to remote — the remote doesn't have these yet. So CI would fail even harder (skills/ missing, tools/acceptance/ missing!). Not my problem to push (no git add/commit allowed).
+
+So: the acceptance script itself is untracked → CI wouldn't even have run-all.sh until it's committed. The user said don't git add/commit; that's their workflow (maybe a later commit).
+
+So my deliverable: workflow + i18n CI mode + .github/README.md, plus report.
+
+Let me now verify what a clean-checkout CI run looks like: create a temp clone of HEAD, copy over the untracked-but-needed files? No — CI will get whatever is committed. For verification purposes, I want to test the workflow logic on the current working tree (which includes tools/acceptance). I'll simulate CI mode locally.
+
+Key design for check-i18n CI mode:
+- extract.py requires ~/.config/herdr-app/mods → not available in CI.
+- apply.py same.
+So CI mode: skip those, validate repo i18n data instead.
+
+But hold on — is there another possibility: the mods that exist in the repo (mods/hc-templates etc.) — irrelevant.
+
+Also note: run-all.sh runs check-i18n.sh which currently on macOS passed (extract works locally since ~/.config/herdr-app/mods exists on this Mac? It printed "抽取与过滤流水线可跑通" and apply printed no 缺失 → yes, the Herdr app IS installed locally). Good.
+
+Now let me design the CI-mode branch in check-i18n.sh:
+
+```bash
+#!/usr/bin/env bash
+source .../\_lib.sh
+cd "$ROOT" || exit 1
+head2 "界面汉化"
+
+if [ "${ACCEPTANCE_CI:-}" = "1" ]; then
+  # CI 上没有安装 Herdr 应用，抽/清/回写三步跑不了；改为校验仓库自带的汉化数据
+  python3 -m py_compile tools/extract.py tools/clean.py tools/apply.py && ok "汉化流水线脚本可编译" || bad "..."
+  python3 - <<'PY'
+  ...校验 zh/*.json 与 zh/*.src.json...
+  PY
+  finish "i18n"
+fi
+```
+
+But the inline python needs to report failures with the bad/ok functions. Simpler: do the structural check in bash + a python heredoc that exits nonzero on error, then ok/bad.
+
+Let me write the CI-mode python check:
+for each part in herdr,cockpit1,cockpit2,cockpit3:
+  - i18n/files/<part>.json exists and is valid JSON list (non-empty)
+  - i18n/zh/<part>.json exists, valid JSON dict, non-empty
+  - i18n/zh/<part>.src.json exists (may be gitignored! `i18n/zh/*.src.json` is in .gitignore → NOT committed → not in CI checkout!)
+
+Right: .gitignore ignores i18n/zh/*.src.json, i18n/raw.json, i18n/clean.json, i18n/all.txt (but i18n/all.txt is tracked anyway). So in CI, src.json won't exist → the current heredoc in check-i18n.sh would crash (FileNotFoundError → uncaught → python exits nonzero → but the script continues? The heredoc python is the last command before finish; if it throws, exit code nonzero but `finish "i18n"` still runs and exits 0 since FAIL=0. Ugly but "passes").
+
+So CI mode must not depend on src.json. Good catch. What IS committed: i18n/files/*.json, i18n/zh/<part>.json, i18n/all.txt (tracked despite gitignore).
+
+So CI-mode validation should use:
+- i18n/files/<part>.json: list of source files per part (committed) — validates the partition mapping exists.
+- i18n/zh/<part>.json: translation dict, committed — validates it's valid JSON, non-empty, and that every key has a non-empty string value; also detect obvious leftovers: value == key (untranslated) count; values still containing ASCII? "不留成片英文" — the mac check's claim. Hmm, check-i18n.sh header says "且不留成片英文" but there's no such check implemented. Don't add new semantics beyond need.
+
+Also validate: every file listed in i18n/files/<part>.json is under "mods/" prefix? Let's see what files/*.json contains.
+
+Let me look at one.
+
+Also check: do zh json values contain non-Chinese leftovers? A reasonable CI check: each translation value is non-empty and differs from the key (i.e., actually translated). Count how many zh values equal their key currently — if many, CI would fail. Let's measure before deciding.
+
+Also: check that zh keys' "translated" ratio... Let me just measure candidates:
+- values identical to key count
+- values that contain no CJK characters count
+
+Then decide what's a fair CI gate (should be green on current committed data ideally, or at least a well-defined gate).
+
+Let me measure.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && python3 - <<'PY'
+import json,re
+CJK=re.compile(r'[一-鿿]')
+for p in [\"herdr\",\"cockpit1\",\"cockpit2\",\"cockpit3\"]:
+    zh=json.load(open(f\"i18n/zh/{p}.json\"))
+    same=sum(1 for k,v in zh.items() if v==k)
+    nocjk=[k for k,v in zh.items() if not CJK.search(v)]
+    empty=[k for k,v in zh.items() if not v.strip()]
+    print(p,\"entries\",len(zh),\"same\",same,\"no-cjk\",len(nocjk),\"empty\",len(empty))
+    print(\"   no-cjk sample:\",nocjk[:5])
+PY
+echo \"=== files/herdr.json head\"; head -c 400 i18n/files/herdr.json; echo; echo \"=== all.txt head\"; head -5 i18n/all.txt; wc -l i18n/all.txt" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+herdr entries 332 same 9 no-cjk 9 empty 0
+   no-cjk sample: ['Alt+F4', 'Ctrl+Shift+E', 'Ctrl+Shift+O', 'Herdr 98', 'JetBrains Mono']
+cockpit1 entries 295 same 27 no-cjk 29 empty 0
+   no-cjk sample: ['*.js', 'C', 'D', 'Datadog', 'Git']
+cockpit2 entries 505 same 56 no-cjk 62 empty 0
+   no-cjk sample: [' copy$1', '+N', ',\\n\\r]/.test(t) ? `', '--format=%b', '/plugin install cockpit --marketplace quaresc/cockpit']
+cockpit3 entries 448 same 40 no-cjk 41 empty 0
+   no-cjk sample: ['A', 'APPROVED', 'Agents', 'App', 'CI']
+=== files/herdr.json head
+[
+ "agents/main.js",
+ "auto-title/main.js",
+ "auto-title/service.js",
+ "changes/main.js",
+ "confirm/main.js",
+ "files/main.js",
+ "hc-templates/main.js",
+ "hc-templates/model.js",
+ "help/main.js",
+ "machine-add/main.js",
+ "menu/main.js",
+ "new-menu/main.js",
+ "pane/main.js",
+ "peek/main.js",
+ "picker/main.js",
+ "prompt/main.js",
+ "sheet-pane/main.js",
+ "sheet-side/agents.js",
+ "sheet-side/main.js",
+=== all.txt head
+[
+" : deltaGood ? ",
+" copy$1",
+" is deleted for good.`, ",
+"&About Mines...",
+     478 i18n/all.txt
+
+Good: zh entries mostly non-empty; "no-cjk" ones are legitimately technical strings (shortcuts, brand names). "same" (value == key) count 132 total — those are untranslated leftovers. A CI gate on that would fail. So CI mode should report counts but only fail on structural problems (missing file, invalid JSON, empty translation value).
+
+Let me now decide the CI-mode checks for i18n:
+1. 汉化流水线脚本可编译（py_compile extract/clean/apply）
+2. 四个分区都有 i18n/files/<part>.json 与 i18n/zh/<part>.json，且 JSON 合法
+3. 译文条目非空（value.strip() 非空）
+4. 打印 候选(已译条目数)/未译(value==key) 统计
+
+Fail only on 1-3 problems.
+
+Now write it. Keep the script style consistent with the repo (bash + _lib.sh ok/bad/finish).
+
+Implementation in check-i18n.sh:
+
+```bash
+#!/usr/bin/env bash
+# 验收：汉化流水线可跑通，且不留成片英文
+source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+cd "$ROOT" || exit 1
+head2 "界面汉化"
+
+# CI 上没有安装 Herdr 应用（~/.config/herdr-app/mods 不存在），
+# 抽取/回写三步跑不了，改为校验仓库自带的汉化数据。
+if [ "${ACCEPTANCE_CI:-0}" = "1" ]; then
+  python3 -m py_compile tools/extract.py tools/clean.py tools/apply.py 2>/dev/null \
+    && ok "汉化流水线脚本可编译" || bad "汉化流水线脚本有语法错误"
+  python3 - <<'PY' || bad "汉化数据校验失败"
+import json, os, sys
+parts = ["herdr", "cockpit1", "cockpit2", "cockpit3"]
+err = []
+for p in parts:
+    for path in (f"i18n/files/{p}.json", f"i18n/zh/{p}.json"):
+        if not os.path.exists(path):
+            err.append(f"缺 {path}"); continue
+        try:
+            data = json.load(open(path, encoding="utf-8"))
+        except Exception as e:
+            err.append(f"{path} 解析失败: {e}"); continue
+        if not data:
+            err.append(f"{path} 为空")
+    zp = f"i18n/zh/{p}.json"
+    if os.path.exists(zp):
+        try:
+            zh = json.load(open(zp, encoding="utf-8"))
+        except Exception:
+            zh = {}
+        empty = [k for k, v in zh.items() if not str(v).strip()]
+        if empty:
+            err.append(f"{zp} 有 {len(empty)} 条空译文")
+        print(f"  {p}: 已译 {len(zh)}  未译 {sum(1 for k,v in zh.items() if v==k)}")
+for e in err:
+    print("  !", e)
+sys.exit(1 if err else 0)
+PY
+  [ $? ... ]
+```
+
+Hmm, mixing `|| bad` with heredoc: `python3 - <<'PY' || bad "..."` works — the `||` applies to the python command. But I put `print` inside python for stats — fine.
+
+Wait ordering: the `python3 -m py_compile ... && ok ... || bad ...` then a separate python heredoc. Fine.
+
+Then `finish "i18n"` at the end. But the non-CI path also ends with finish "i18n". Structure:
+
+```bash
+if [ "${ACCEPTANCE_CI:-0}" = "1" ]; then
+   ... CI checks ...
+else
+   ... existing checks ...
+fi
+finish "i18n"
+```
+
+But the existing script ends with `finish "i18n"` after the stats heredoc. Restructure carefully, keeping the existing macOS path byte-identical in behavior.
+
+Also note the existing heredoc stats block at the end reads `i18n/zh/<p>.src.json` — which is gitignored/unavailable in CI. So in CI mode we must skip it (our CI branch handles stats).
+
+Also the heredoc python in the existing path prints 候选 len(src) etc.
+
+One more thing: `py_compile` writes __pycache__ into tools/ — in CI that's fine (ephemeral), locally it creates tools/__pycache__ (already exists and is gitignored). Fine.
+
+Now the workflow file `.github/workflows/acceptance.yml`:
+
+```yaml
+name: acceptance
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 跑验收
+        id: acceptance
+        env:
+          ACCEPTANCE_CI: '1'
+        run: |
+          set -o pipefail
+          bash tools/acceptance/run-all.sh 2>&1 | tee acceptance.log
+          rc=${PIPESTATUS[0]}
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          exit $rc
+      - name: 写入 job summary
+        if: always()
+        run: |
+          ...
+```
+
+For the summary: include the log (strip ANSI) and the tail. Use `sed` to strip ANSI codes and append to $GITHUB_STEP_SUMMARY.
+
+Simplest: in the run step, tee to acceptance.log; the summary step runs `if: always()` and cat's the log into the summary.
+
+Strip ANSI: `sed -e 's/\x1b\[[0-9;]*m//g'` — GNU sed supports \x1b? GNU sed supports \x1b escape in regex? Yes, GNU sed supports \x1b. But locale issues (the local run had "illegal byte sequence" with sed on macOS due to UTF-8 + C locale). In CI, LANG default is C.UTF-8 → fine. Use `sed -r 's/\x1B\[[0-9;]*[mK]//g'`.
+
+Alternatively, avoid ANSI entirely: the scripts emit ANSI escapes. Let's just strip.
+
+Also "失败时把输出贴进 job summary" — requirement says on failure; but always writing summary is nicer. I'll write summary always (with a note of pass/fail). Keep it simple.
+
+Also need to ensure the summary contains useful info: exit code, and the log content.
+
+Node setup: ubuntu-latest has node preinstalled; but explicit setup-node is requested ("装 python3 / node"). Use actions/setup-python@v5 and actions/setup-node@v4 — official actions.
+
+Also `workflow_dispatch`? Not required; add? Requirement says push & PR. Keep to that (adding dispatch is harmless but unnecessary → ponytail: skip).
+
+Permissions: add `permissions: contents: read` — good practice, minimal.
+
+Now `.github/README.md`: badge + explanation. Badge URL: `https://github.com/<owner>/<repo>/actions/workflows/acceptance.yml/badge.svg`. What's the repo origin? Let me check `git remote -v`.
+
+The task says: 把 CI 徽章加进 .github/README.md（说明用），或告诉主管往根 README 加哪段。So .github/README.md should contain the badge markdown snippet + instructions for adding to root README. Since root README is forbidden to modify, I'll put the snippet in .github/README.md and tell the 主管 what to paste.
+
+Let me check git remote for the owner/repo name.
+
+Also: check-repo.sh checks README.md contains 'mermaid' etc. — unaffected.
+
+One more consideration: the workflow's `run-all.sh` runs check-repo.sh which fails due to vendor/ + docs brand traces → CI red. Should the workflow still be added? Yes, task says so; I'll report the known pre-existing failures. Maybe I can add a `continue-on-error`? No — that defeats the purpose. Report it.
+
+Hmm, but wait. Let me double check: is `vendor/` in .gitignore? .gitignore doesn't list vendor. `vendor/LICENSE.mattpocock-skills` is tracked. So vendor exists in CI checkout → check-repo FAILs on "vendor 目录还在". Yes, CI red. I'll report precisely: 需要删除 vendor/ 与清理 docs 品牌痕迹（超出本次文件域）。
+
+Let me now check remote and write files.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && git remote -v && git config --get remote.origin.url; echo \"---\"; rtk grep -n 'vendor' .gitignore README.md | head" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+origin	https://github.com/musey168/musey-herdr-theme.git (fetch)
+origin	https://github.com/musey168/musey-herdr-theme.git (push)
+https://github.com/musey168/musey-herdr-theme.git
+---
+
+Repo: musey168/musey-herdr-theme.
+
+Now write the three files.
+
+1. Modify tools/acceptance/check-i18n.sh
+2. .github/workflows/acceptance.yml
+3. .github/README.md
+
+Let me write check-i18n.sh with CI mode.
+
+Current content:
+```
+#!/usr/bin/env bash
+# 验收：汉化流水线可跑通，且不留成片英文
+source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+cd "$ROOT" || exit 1
+head2 "界面汉化"
+python3 tools/extract.py >/dev/null 2>&1 || { bad "extract.py 跑不通"; finish "i18n"; }
+for p in herdr cockpit1 cockpit2 cockpit3; do
+  python3 tools/clean.py "$p" >/dev/null 2>&1 || bad "clean.py $p 失败"
+done
+ok "抽取与过滤流水线可跑通"
+for p in herdr cockpit1 cockpit2 cockpit3; do
+  OUT=$(python3 tools/apply.py "$p" 2>&1)
+  echo "$OUT" | grep -q '语法错误' && bad "$p 回写后有语法错误"
+  echo "$OUT" | grep -q '缺失' && bad "$p 有文件缺失：$(echo "$OUT" | grep 缺失 | head -2)"
+done
+ok "四个分区回写无语法错误"
+python3 - <<'PY'
+...
+PY
+finish "i18n"
+```
+
+Note a subtlety: `echo "$OUT" | grep -q '缺失' && bad ...` — with `set -e` not set, fine.
+
+New version: insert CI branch after head2.
+
+I'll write:
+
+```bash
+#!/usr/bin/env bash
+# 验收：汉化流水线可跑通，且不留成片英文
+# CI 模式（ACCEPTANCE_CI=1）：CI 上没有安装 Herdr 应用，抽/清/回写跑不了，
+# 改为校验仓库自带的汉化数据（i18n/files、i18n/zh）。
+source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+cd "$ROOT" || exit 1
+head2 "界面汉化"
+
+if [ "${ACCEPTANCE_CI:-0}" = "1" ]; then
+  python3 -m py_compile tools/extract.py tools/clean.py tools/apply.py 2>/dev/null \
+    && ok "汉化流水线脚本可编译" || bad "汉化流水线脚本有语法错误"
+  python3 - <<'PY' || bad "汉化数据校验不通过"
+import json, os, sys
+parts = ["herdr", "cockpit1", "cockpit2", "cockpit3"]
+errs = []
+for p in parts:
+    files_p, zh_p = f"i18n/files/{p}.json", f"i18n/zh/{p}.json"
+    for path in (files_p, zh_p):
+        if not os.path.exists(path):
+            errs.append(f"缺 {path}")
+            continue
+        try:
+            data = json.load(open(path, encoding="utf-8"))
+        except Exception as exc:
+            errs.append(f"{path} 解析失败：{exc}")
+            continue
+        if not data:
+            errs.append(f"{path} 是空的")
+    if os.path.exists(zh_p):
+        try:
+            zh = json.load(open(zh_p, encoding="utf-8"))
+        except Exception:
+            zh = {}
+        blank = [k for k, v in zh.items() if not str(v).strip()]
+        if blank:
+            errs.append(f"{zh_p} 有 {len(blank)} 条空译文")
+        print(f"  {p}: 已译 {len(zh)}  未译 {sum(1 for k, v in zh.items() if v == k)}")
+for e in errs:
+    print("  !", e)
+sys.exit(1 if errs else 0)
+PY
+  ok "四个分区的汉化数据齐全"
+  finish "i18n"
+fi
+```
+
+Wait: `python3 - <<'PY' || bad "..."` — when python exits 1, `bad` runs, then `ok "四个分区的汉化数据齐全"` would print PASS incorrectly. Need to restructure: run python, capture rc.
+
+```bash
+  if python3 - <<'PY'
+...
+PY
+  then ok "四个分区的汉化数据齐全"; else bad "汉化数据校验不通过"; fi
+```
+
+Hmm, heredoc inside if condition: `if python3 - <<'PY' ... PY\nthen ... fi` — valid bash? Yes:
+
+```bash
+if cmd <<'EOF'
+...
+EOF
+then
+  ...
+fi
+```
+Yes valid.
+
+But indentation of heredoc body with `then` after terminator is fine.
+
+Also "未译" counting as v==k — fine.
+
+Also the heredoc prints stats lines even on error; good.
+
+Then the existing path continues unchanged.
+
+Note the comment line at the top must explain CI mode.
+
+Now: in CI mode we skip apply.py's 缺失 check. But there's a nuance: the "回写无语法错误" check is now unverified in CI. Report it.
+
+Let me write the file with apply_patch.
+
+Also should I make the mac path also work if ~/.config/herdr-app/mods missing? Not needed.
+
+Now the workflow YAML. Also consider: `bash tools/acceptance/run-all.sh` — run-all.sh does `cd "$(dirname "${BASH_SOURCE[0]}")"` and runs scripts by relative name, so must run from that dir. It cds itself. Fine.
+
+Write YAML:
+
+```yaml
+name: acceptance
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    name: 验收脚本
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: 准备 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 跑验收
+        id: run
+        env:
+          ACCEPTANCE_CI: '1'
+        run: |
+          set -o pipefail
+          bash tools/acceptance/run-all.sh 2>&1 | tee acceptance.log
+          rc=${PIPESTATUS[0]}
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          exit $rc
+
+      - name: 写 job summary
+        if: always()
+        run: |
+          {
+            echo "## acceptance 结果"
+            echo ""
+            echo "退出码：${{ steps.run.outputs.exit_code || '未知' }}"
+            echo ""
+            echo '```'
+            sed -e 's/\x1b\[[0-9;]*m//g' acceptance.log 2>/dev/null || echo "（无日志）"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+```
+
+Careful: if the run step fails, `acceptance.log` exists (tee wrote it) — ok. But if run step fails at checkout, log missing → sed error; use `if [ -f acceptance.log ]`.
+
+Note: `set -o pipefail` + tee: PIPESTATUS after the pipeline is captured — but note that `rc=${PIPESTATUS[0]}` must be read immediately after the pipeline (yes).
+
+Wait: with `set -o pipefail`, `bash run-all.sh | tee` returns nonzero if script fails; but we capture PIPESTATUS anyway. Careful: with `set -e` not enabled, fine.
+
+Also `echo "exit_code=$rc" >> "$GITHUB_OUTPUT"` — even on failure, this step runs before exiting. Good.
+
+Hmm: `steps.run.outputs.exit_code` — the output is set. If the step fails after setting output, the output is still available (yes, outputs are written as they're echoed... actually the file is written per-step at end; $GITHUB_OUTPUT is processed by the runner at the end of the step, so outputs set before failure are kept). Yes.
+
+The summary expression `${{ steps.run.outputs.exit_code }}` when the step failed — outputs still set. If missing → empty string, and `|| '未知'` — careful: `${{ ... || '未知' }}` evaluates the expression; empty string is falsy in GitHub expressions → '未知'. Good.
+
+Also the `sed` for ANSI: in bash on ubuntu, `sed -e 's/\x1b\[[0-9;]*m//g'` works with GNU sed. But careful in YAML: the string contains backslashes; in a block scalar (|) they're literal. Good.
+
+Also the log contains Chinese — fine.
+
+Should the summary only be on failure? Requirement: "失败时把输出贴进 job summary". Always is a superset and nicer. I'll always write it.
+
+Also add `concurrency`? No, unnecessary.
+
+Now .github/README.md:
+
+```markdown
+# .github
+
+本目录放仓库的 GitHub 配置。
+
+## acceptance（验收流水线）
+
+- 工作流：`workflows/acceptance.yml`
+- 触发：每次 push 与 PR
+- 内容：ubuntu 上跑 `tools/acceptance/run-all.sh`（Python 3 + Node 20），结果写入 Actions job summary
+
+### 徽章
+
+加到根 README.md 顶部：
+
+```markdown
+[![acceptance](https://github.com/musey168/musey-herdr-theme/actions/workflows/acceptance.yml/badge.svg)](https://github.com/musey168/musey-herdr-theme/actions/workflows/acceptance.yml)
+```
+
+### CI 与本地的差异
+
+CI 上没有安装 Herdr 应用（`~/.config/herdr-app/mods` 不存在），
+`tools/acceptance/check-i18n.sh` 在 `ACCEPTANCE_CI=1` 下跳过「抽取/回写」，
+改为校验仓库自带的 `i18n/files/*.json` 与 `i18n/zh/*.json`；
+本机（macOS）跑验收仍是完整链路。
+```
+
+Note: nested code fence inside — use ``` inside md; fine.
+
+Let me write the files now.
+
+Also should I update the root README? Forbidden.
+
+Let's write.
+codex
+Now I'll patch the i18n check with a CI mode, then add the workflow.
+apply patch
+patch: completed
+/Users/csb/Desktop/musey-herdr-theme/tools/acceptance/check-i18n.sh
+diff --git a/tools/acceptance/check-i18n.sh b/tools/acceptance/check-i18n.sh
+index 1b73f7ba3462cd32290b7eaf5f214b4519207824..62e09f26df1af0a64de05ce2a6bb12395dfdfec3
+--- a/tools/acceptance/check-i18n.sh
++++ b/tools/acceptance/check-i18n.sh
+@@ -1,8 +1,49 @@
+ #!/usr/bin/env bash
+ # 验收：汉化流水线可跑通，且不留成片英文
++# CI 模式（ACCEPTANCE_CI=1）：CI 上没装 Herdr 应用（~/.config/herdr-app/mods 不存在），
++# 抽取/回写这三步跑不了，改成校验仓库自带的汉化数据（i18n/files、i18n/zh）。
+ source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+ cd "$ROOT" || exit 1
+ head2 "界面汉化"
++if [ "${ACCEPTANCE_CI:-0}" = "1" ]; then
++  python3 -m py_compile tools/extract.py tools/clean.py tools/apply.py 2>/dev/null \
++    && ok "汉化流水线脚本可编译" || bad "汉化流水线脚本有语法错误"
++  if python3 - <<'PY'
++import json, os, sys
++
++parts = ["herdr", "cockpit1", "cockpit2", "cockpit3"]
++errs = []
++for p in parts:
++    files_p, zh_p = f"i18n/files/{p}.json", f"i18n/zh/{p}.json"
++    for path in (files_p, zh_p):
++        if not os.path.exists(path):
++            errs.append(f"缺 {path}")
++            continue
++        try:
++            data = json.load(open(path, encoding="utf-8"))
++        except Exception as exc:
++            errs.append(f"{path} 解析失败：{exc}")
++            continue
++        if not data:
++            errs.append(f"{path} 是空的")
++    if os.path.exists(zh_p):
++        try:
++            zh = json.load(open(zh_p, encoding="utf-8"))
++        except Exception:
++            zh = {}
++        blank = [k for k, v in zh.items() if not str(v).strip()]
++        if blank:
++            errs.append(f"{zh_p} 有 {len(blank)} 条空译文")
++        print(f"  {p}: 已译 {len(zh)}  未译 {sum(1 for k, v in zh.items() if v == k)}")
++for e in errs:
++    print("  !", e)
++sys.exit(1 if errs else 0)
++PY
++  then ok "四个分区的汉化数据齐全"
++  else bad "汉化数据校验不通过"
++  fi
++  finish "i18n"
++fi
+ python3 tools/extract.py >/dev/null 2>&1 || { bad "extract.py 跑不通"; finish "i18n"; }
+ for p in herdr cockpit1 cockpit2 cockpit3; do
+   python3 tools/clean.py "$p" >/dev/null 2>&1 || bad "clean.py $p 失败"
+
+apply patch
+patch: completed
+/Users/csb/Desktop/musey-herdr-theme/.github/README.md
+/Users/csb/Desktop/musey-herdr-theme/.github/workflows/acceptance.yml
+diff --git a/.github/README.md b/.github/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..aec62f3f1e9f0b7f642a96aafb0da4d0cf451c61
+--- /dev/null
++++ b/.github/README.md
+@@ -0,0 +1,24 @@
++# .github
++
++仓库的 GitHub 配置目录。
++
++## acceptance 工作流
++
++- 文件：`workflows/acceptance.yml`
++- 触发：每次 push 与 PR
++- 内容：ubuntu 上跑 `tools/acceptance/run-all.sh`（Python 3 + Node 20），输出写进 Actions 的 job summary
++
++### 徽章
++
++根 README.md 由验收脚本管着（不能随意改），需要徽章时把下面这段贴到根 README 顶部：
++
++```markdown
++[![acceptance](https://github.com/musey168/musey-herdr-theme/actions/workflows/acceptance.yml/badge.svg)](https://github.com/musey168/musey-herdr-theme/actions/workflows/acceptance.yml)
++```
++
++### CI 与本地的差别
++
++CI 机器上没装 Herdr 应用（`~/.config/herdr-app/mods` 不存在），抽取/回写这三步跑不了。
++所以 CI 用 `ACCEPTANCE_CI=1` 跑验收：`tools/acceptance/check-i18n.sh` 在该模式下跳过抽取与回写，
++改成校验仓库自带的 `i18n/files/*.json` 和 `i18n/zh/*.json`（结构完整、译文非空），
++并打印各分区已译/未译条数。本机（macOS）跑验收仍是完整链路。
+diff --git a/.github/workflows/acceptance.yml b/.github/workflows/acceptance.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..161fe11cbab57d2256af0e0afe88d53dc3be1b1e
+--- /dev/null
++++ b/.github/workflows/acceptance.yml
+@@ -0,0 +1,54 @@
++name: acceptance
++
++on:
++  push:
++  pull_request:
++
++permissions:
++  contents: read
++
++jobs:
++  acceptance:
++    name: 验收脚本
++    runs-on: ubuntu-latest
++    steps:
++      - name: 检出代码
++        uses: actions/checkout@v4
++
++      - name: 准备 Python
++        uses: actions/setup-python@v5
++        with:
++          python-version: '3.x'
++
++      - name: 准备 Node
++        uses: actions/setup-node@v4
++        with:
++          node-version: '20'
++
++      - name: 跑验收
++        id: run
++        env:
++          ACCEPTANCE_CI: '1'
++        run: |
++          set -o pipefail
++          bash tools/acceptance/run-all.sh 2>&1 | tee acceptance.log
++          rc=${PIPESTATUS[0]}
++          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
++          exit $rc
++
++      - name: 写 job summary
++        if: always()
++        run: |
++          {
++            echo "## acceptance 结果"
++            echo ""
++            echo "退出码：${{ steps.run.outputs.exit_code || '未知' }}"
++            echo ""
++            echo '```'
++            if [ -f acceptance.log ]; then
++              sed -e 's/\x1b\[[0-9;]*m//g' acceptance.log
++            else
++              echo "（没有日志，验收脚本未启动）"
++            fi
++            echo '```'
++          } >> "$GITHUB_STEP_SUMMARY"
+diff --git a/tools/acceptance/check-i18n.sh b/tools/acceptance/check-i18n.sh
+index 1b73f7ba3462cd32290b7eaf5f214b4519207824..62e09f26df1af0a64de05ce2a6bb12395dfdfec3
+--- a/tools/acceptance/check-i18n.sh
++++ b/tools/acceptance/check-i18n.sh
+@@ -1,8 +1,49 @@
+ #!/usr/bin/env bash
+ # 验收：汉化流水线可跑通，且不留成片英文
++# CI 模式（ACCEPTANCE_CI=1）：CI 上没装 Herdr 应用（~/.config/herdr-app/mods 不存在），
++# 抽取/回写这三步跑不了，改成校验仓库自带的汉化数据（i18n/files、i18n/zh）。
+ source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+ cd "$ROOT" || exit 1
+ head2 "界面汉化"
++if [ "${ACCEPTANCE_CI:-0}" = "1" ]; then
++  python3 -m py_compile tools/extract.py tools/clean.py tools/apply.py 2>/dev/null \
++    && ok "汉化流水线脚本可编译" || bad "汉化流水线脚本有语法错误"
++  if python3 - <<'PY'
++import json, os, sys
++
++parts = ["herdr", "cockpit1", "cockpit2", "cockpit3"]
++errs = []
++for p in parts:
++    files_p, zh_p = f"i18n/files/{p}.json", f"i18n/zh/{p}.json"
++    for path in (files_p, zh_p):
++        if not os.path.exists(path):
++            errs.append(f"缺 {path}")
++            continue
++        try:
++            data = json.load(open(path, encoding="utf-8"))
++        except Exception as exc:
++            errs.append(f"{path} 解析失败：{exc}")
++            continue
++        if not data:
++            errs.append(f"{path} 是空的")
++    if os.path.exists(zh_p):
++        try:
++            zh = json.load(open(zh_p, encoding="utf-8"))
++        except Exception:
++            zh = {}
++        blank = [k for k, v in zh.items() if not str(v).strip()]
++        if blank:
++            errs.append(f"{zh_p} 有 {len(blank)} 条空译文")
++        print(f"  {p}: 已译 {len(zh)}  未译 {sum(1 for k, v in zh.items() if v == k)}")
++for e in errs:
++    print("  !", e)
++sys.exit(1 if errs else 0)
++PY
++  then ok "四个分区的汉化数据齐全"
++  else bad "汉化数据校验不通过"
++  fi
++  finish "i18n"
++fi
+ python3 tools/extract.py >/dev/null 2>&1 || { bad "extract.py 跑不通"; finish "i18n"; }
+ for p in herdr cockpit1 cockpit2 cockpit3; do
+   python3 tools/clean.py "$p" >/dev/null 2>&1 || bad "clean.py $p 失败"
+
+Now verify:
+1. YAML parse (no pyyaml locally → use grep; or install? no). Try `python3 -c "import yaml"` failed earlier. Use grep check per acceptance criteria. Also could validate with node? Let's just do the given acceptance command.
+2. Run the acceptance in CI mode locally (simulating CI): ACCEPTANCE_CI=1 bash tools/acceptance/run-all.sh.
+
+Note in CI mode, check-repo will still fail locally (vendor + docs brand) — expected pre-existing.
+
+Also test the workflow's run block logic locally: bash -n the YAML? Let me at least sanity check the sed ANSI strip and the summary shell snippet.
+
+Let me run.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && python3 -c \"import yaml,sys;yaml.safe_load(open('.github/workflows/acceptance.yml'))\" 2>/dev/null || rtk grep -q 'jobs:' .github/workflows/acceptance.yml; echo \"yaml-ok="'$?"; rtk grep -q '"'run-all.sh' .github/workflows/acceptance.yml && echo PASS || echo FAIL" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+yaml-ok=0
+PASS
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && ACCEPTANCE_CI=1 bash tools/acceptance/run-all.sh 2>&1 | sed -e 's/\\x1b\\[[0-9;]*m//g' | tail -25; echo \"PIPE="'${PIPESTATUS[0]}"' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 172ms:
+sed: RE error: illegal byte sequence
+
+======== check-repo.sh ========
+
+== 仓库形象 ==
+  PASS MIT 协议存在
+  PASS 署名 Musey
+  FAIL vendor 目录还在
+  FAIL docs/herdr-生态调研.md 有上游品牌痕迹
+  FAIL docs/TODO.md 有上游品牌痕迹
+  FAIL docs/需求台账.md 有上游品牌痕迹
+  PASS README 与 docs 无上游品牌痕迹
+  PASS README 含主题名
+  PASS logo 存在
+  PASS README 含架构图
+  PASS 仓库只有一个布局文件
+
+---- repo: 7 项通过 / 4 项失败 ----
+
+======== check-templates.sh ========
+
+== 角色模板 ==
+PIPE=
+
+Two issues:
+
+1. The sed ANSI strip fails on macOS (LC_ALL=C issue) — in CI on ubuntu with UTF-8 locale it's fine, but to be safe set `LC_ALL=C.UTF-8` or use a different stripper that doesn't choke on multibyte. Better: use `sed` with LC_ALL=C: `LC_ALL=C sed -e 's/\x1b\[[0-9;]*m//g'`. With LC_ALL=C, the invalid byte sequence error disappears (bytes treated individually). Let me use that.
+
+Actually the error is "illegal byte sequence" from macOS sed due to locale; with LC_ALL=C it's fine. I'll add LC_ALL=C to the workflow's summary step. Also in my test.
+
+2. The pipeline stopped after check-templates? "PIPE=" empty and output cut at "角色模板". Because `tail -25`? No, the output shows through "======== check-templates.sh ========\n\n== 角色模板 ==" then ends. The pipe was cut by the sed error exiting? sed died on the first line with Chinese bytes → sed exited, closing the pipe → the script got SIGPIPE and stopped. Yes.
+
+So fix the ANSI strip approach and re-test.
+
+Let me re-run with LC_ALL=C.
+
+Also note: check-repo FAILs are pre-existing (vendor tracked + docs brand). In CI these will also fail since they're tracked files. I need to verify by simulating a clean checkout. Let me do that: create a temp dir, `git archive HEAD | tar -x` won't include untracked tools/acceptance (needed!). CI would run against the commit that includes these files once committed. So to simulate CI accurately I'd need the working tree with untracked files added. Simplest simulation: copy the repo to /tmp excluding untracked-docs? Hmm.
+
+Key question for CI-redness: does check-repo fail in a CI checkout? Files causing failure:
+- vendor/ (tracked: vendor/LICENSE.mattpocock-skills) → present in CI → FAIL
+- docs/TODO.md, docs/需求台账.md (tracked) contain brand → FAIL
+- docs/herdr-生态调研.md is untracked locally → in CI (after commit of the current branch) it would also exist if the user commits it. Its brand trace also fails.
+
+So yes, CI will be red on check-repo until vendor/ is deleted and docs de-branded — outside my file domain. I'll report it clearly.
+
+Also check-templates / check-skills / check-mods: templates are tracked (34 templates) ✓; skills/ is untracked locally → after commit, present; mods/mod-manager, mods/work-items untracked → present.
+
+Let me now: (a) fix the sed in workflow with LC_ALL=C; (b) re-run the CI-mode simulation with LC_ALL=C to see full results; (c) also simulate a clean-checkout run to give an honest CI status preview.
+
+For (c): build a temp clone: git clone . /tmp/ci-sim (clones HEAD, tracked files only), then copy the untracked-but-needed dirs? No — that changes what CI sees. The honest preview of CI *after* the user commits everything: copy the current working tree but exclude the two files that are known-untracked-and-would-break (docs/herdr-生态调研.md etc.). Honestly, the simplest and most useful preview: run the checks in a temp copy of the working tree where I remove vendor/ and check which failures remain — no wait, vendor removal is out of scope.
+
+Better: just report what CI will do based on tracked content:
+- check-repo: FAIL (vendor 目录还在; docs/TODO.md、docs/需求台账.md 有上游品牌痕迹) — pre-existing, out of file domain.
+- others: PASS.
+
+Let me verify templates/skills/mods/i18n pass under CI mode in the working tree (with skills/ present).
+
+Re-run now with LC_ALL=C.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && ACCEPTANCE_CI=1 bash tools/acceptance/run-all.sh 2>&1 | LC_ALL=C sed -e 's/\\x1b\\[[0-9;]*m//g' > /tmp/ci-mode.log; echo \"EXIT="'${PIPESTATUS[0]}"; cat /tmp/ci-mode.log' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 669ms:
+EXIT=
+
+======== check-repo.sh ========
+
+== 仓库形象 ==
+  PASS MIT 协议存在
+  PASS 署名 Musey
+  FAIL vendor 目录还在
+  FAIL docs/herdr-生态调研.md 有上游品牌痕迹
+  FAIL docs/TODO.md 有上游品牌痕迹
+  FAIL docs/需求台账.md 有上游品牌痕迹
+  PASS README 与 docs 无上游品牌痕迹
+  PASS README 含主题名
+  PASS logo 存在
+  PASS README 含架构图
+  PASS 仓库只有一个布局文件
+
+---- repo: 7 项通过 / 4 项失败 ----
+
+======== check-templates.sh ========
+
+== 角色模板 ==
+  PASS 模板数量 ��>=30）
+  PASS 上游命名模板已移除
+  PASS setup-project-workflow 已改名到位
+  PASS 全部模板 frontmatter 三字段齐全且行数达标
+  PASS 无上游品牌痕迹
+
+---- templates: 5 项通过 / 0 项失败 ----
+
+======== check-skills.sh ========
+
+== 常驻技能 ==
+  PASS 14 个技能齐全
+  PASS 技能 frontmatter 与行数抽查完毕
+  PASS 无上游品牌痕迹
+
+---- skills: 3 项通过 / 0 项失败 ----
+
+======== check-mods.sh ========
+
+== 自研 mods ==
+  PASS 已检查 3 个 mod 的 mod.json 与 JS 语法
+  PASS 无上游品牌痕迹
+
+---- mods: 2 项通过 / 0 项失败 ----
+
+======== check-i18n.sh ========
+
+== 界面汉化 ==
+  PASS 汉化流水线脚本可编译
+  herdr: 已译 332  未译 9
+  cockpit1: 已译 295  未译 27
+  cockpit2: 已译 505  未译 56
+  cockpit3: 已译 448  未译 40
+  PASS 四个分区的汉化数据齐全
+
+---- i18n: 2 项通过 / 0 项失败 ----
+
+========================================
+总体：有失败项
+
+CI mode works. All checks pass except check-repo (pre-existing).
+
+Note "模板数量 ��>=30）" — mojibake from my earlier `head -5 | grep` on the template line? It's in check-templates.sh: `[ "$N" -ge 30 ] && ok "模板数量 $N（>=30）"` — the mojibake appears because the file check-templates.sh bytes got mangled? Actually output shows `模板数量 ��>=30）` — the "（" char plus something. It's likely because `$N` where N came from `wc -l`... no. Hmm, "模板数量 34（>=30）" would show 34. Here it shows `模板数量 ��>=30）`. Something replaced "34（" with "��". Probably the earlier truncated output (the first run showed the same). Possibly the file has a weird byte sequence. Let me check check-templates.sh bytes around that line. Could be that `N` is empty and `（` got mangled... Actually `ok "模板数量 $N（>=30）"` with N=34 should print "模板数量 34（>=30）". The output shows "模板数量 ��>=30）" — two replacement chars replacing "34（"?? That's odd — "（" is 3 bytes in UTF-8, wouldn't become 2 chars.
+
+Wait, maybe the output is being processed... The `��` might be from `head -5 | grep`? Let me check the actual bytes of that line in check-templates.sh. It might be a pre-existing encoding issue in the script (e.g., the file is not valid UTF-8 there). Let me inspect.
+
+This is pre-existing behavior, not something I introduced. But it's in a file I'm not allowed to change anyway (tools/acceptance/check-templates.sh — hmm, tools/acceptance/ is "验收脚本" and the task says modifying check-i18n.sh is allowed; modifying check-templates.sh is allowed too under "它属于允许范围（它是验收脚本）" only for check-i18n.sh explicitly... "注意：修改 tools/acceptance/check-i18n.sh 属于允许范围（它是验收脚本），但 tools/ 其它文件不许动" — so tools/acceptance/check-templates.sh is a "tools/ 其它文件" → 不许动. So leave it.
+
+Let me still check what it is, to mention in the report if relevant. Let me hexdump that line.
+
+Also fix the workflow's sed to use LC_ALL=C for robustness (on ubuntu the default locale is fine, but C.UTF-8 works; safer to add LC_ALL=C).
+
+Then verify the workflow YAML more rigorously — no pyyaml locally. Can I pip install? Not needed; the acceptance check allows grep. But I'd like to validate YAML syntax. Options: use node? No yaml lib. Use ruby? macOS has ruby with psych: `ruby -ryaml -e 'YAML.load_file(...)'`. Let's try that — good validation. Note "on:" in YAML 1.1 parses as boolean true key; ruby psych will parse `on:` as true key — that's fine, just a warning-free parse. Let's validate with ruby.
+
+Also check the workflow: `python-version: '3.x'`, node 20 — but node --check with node 20 fine.
+
+One issue: `on: push: pull_request:` with empty values → null, valid.
+
+Also the `run` step uses `${PIPESTATUS[0]}` — GitHub Actions default shell is bash (`bash -e {0}`)? Default shell on Linux is `bash -e {0}`. With `-e`, a failing command exits immediately... but the pipeline's exit status is captured by `rc=${PIPESTATUS[0]}`; with `set -e` and pipefail, `bash run-all.sh | tee acceptance.log` failing would abort the step before echoing exit_code! Because `set -e` + pipefail → pipeline fails → shell exits immediately.
+
+Fix: don't rely on pipefail+errexit. Options: add `set +e` before, or use `|| true`. Cleanest:
+
+```
+run: |
+  set +e
+  set -o pipefail
+  bash tools/acceptance/run-all.sh 2>&1 | tee acceptance.log
+  rc=${PIPESTATUS[0]}
+  echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+  exit $rc
+```
+
+`set +e` disables errexit → the failing pipeline doesn't abort; PIPESTATUS captured. Good. Note GitHub default shell is `bash -e {0}` — set -e is on by default; `set +e` overrides.
+
+Alternatively specify `shell: bash` explicitly. Default is fine.
+
+Let me also double check `sed -e 's/\x1b\[[0-9;]*m//g'`: in the YAML block scalar, `\x1b` stays literal backslash-x-1-b → GNU sed interprets \x1b. Good. Add LC_ALL=C prefix: `LC_ALL=C sed ...`.
+
+Hmm, careful: `LC_ALL=C sed` with UTF-8 content — with LC_ALL=C, sed treats bytes; the regex `\x1b\[...` works bytewise. Good.
+
+Now also the summary step: the `${{ steps.run.outputs.exit_code || '未知' }}` — fine.
+
+Let me update the workflow.
+
+Also should the workflow set `defaults: run: shell: bash`? Default is bash on ubuntu. Fine.
+
+Another consideration: the `id: run` step name "run" and `steps.run.outputs.exit_code` — good.
+
+Let me patch.
+apply patch
+patch: completed
+/Users/csb/Desktop/musey-herdr-theme/.github/workflows/acceptance.yml
+diff --git a/.github/README.md b/.github/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..aec62f3f1e9f0b7f642a96aafb0da4d0cf451c61
+--- /dev/null
++++ b/.github/README.md
+@@ -0,0 +1,24 @@
++# .github
++
++仓库的 GitHub 配置目录。
++
++## acceptance 工作流
++
++- 文件：`workflows/acceptance.yml`
++- 触发：每次 push 与 PR
++- 内容：ubuntu 上跑 `tools/acceptance/run-all.sh`（Python 3 + Node 20），输出写进 Actions 的 job summary
++
++### 徽章
++
++根 README.md 由验收脚本管着（不能随意改），需要徽章时把下面这段贴到根 README 顶部：
++
++```markdown
++[![acceptance](https://github.com/musey168/musey-herdr-theme/actions/workflows/acceptance.yml/badge.svg)](https://github.com/musey168/musey-herdr-theme/actions/workflows/acceptance.yml)
++```
++
++### CI 与本地的差别
++
++CI 机器上没装 Herdr 应用（`~/.config/herdr-app/mods` 不存在），抽取/回写这三步跑不了。
++所以 CI 用 `ACCEPTANCE_CI=1` 跑验收：`tools/acceptance/check-i18n.sh` 在该模式下跳过抽取与回写，
++改成校验仓库自带的 `i18n/files/*.json` 和 `i18n/zh/*.json`（结构完整、译文非空），
++并打印各分区已译/未译条数。本机（macOS）跑验收仍是完整链路。
+diff --git a/.github/workflows/acceptance.yml b/.github/workflows/acceptance.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..929c8d03aebef233ffd6f5bb175cf3845df2ad0e
+--- /dev/null
++++ b/.github/workflows/acceptance.yml
+@@ -0,0 +1,55 @@
++name: acceptance
++
++on:
++  push:
++  pull_request:
++
++permissions:
++  contents: read
++
++jobs:
++  acceptance:
++    name: 验收脚本
++    runs-on: ubuntu-latest
++    steps:
++      - name: 检出代码
++        uses: actions/checkout@v4
++
++      - name: 准备 Python
++        uses: actions/setup-python@v5
++        with:
++          python-version: '3.x'
++
++      - name: 准备 Node
++        uses: actions/setup-node@v4
++        with:
++          node-version: '20'
++
++      - name: 跑验收
++        id: run
++        env:
++          ACCEPTANCE_CI: '1'
++        run: |
++          set +e
++          set -o pipefail
++          bash tools/acceptance/run-all.sh 2>&1 | tee acceptance.log
++          rc=${PIPESTATUS[0]}
++          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
++          exit $rc
++
++      - name: 写 job summary
++        if: always()
++        run: |
++          {
++            echo "## acceptance 结果"
++            echo ""
++            echo "退出码：${{ steps.run.outputs.exit_code || '未知' }}"
++            echo ""
++            echo '```'
++            if [ -f acceptance.log ]; then
++              LC_ALL=C sed -e 's/\x1b\[[0-9;]*m//g' acceptance.log
++            else
++              echo "（没有日志，验收脚本未启动）"
++            fi
++            echo '```'
++          } >> "$GITHUB_STEP_SUMMARY"
+diff --git a/tools/acceptance/check-i18n.sh b/tools/acceptance/check-i18n.sh
+index 1b73f7ba3462cd32290b7eaf5f214b4519207824..62e09f26df1af0a64de05ce2a6bb12395dfdfec3
+--- a/tools/acceptance/check-i18n.sh
++++ b/tools/acceptance/check-i18n.sh
+@@ -1,8 +1,49 @@
+ #!/usr/bin/env bash
+ # 验收：汉化流水线可跑通，且不留成片英文
++# CI 模式（ACCEPTANCE_CI=1）：CI 上没装 Herdr 应用（~/.config/herdr-app/mods 不存在），
++# 抽取/回写这三步跑不了，改成校验仓库自带的汉化数据（i18n/files、i18n/zh）。
+ source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+ cd "$ROOT" || exit 1
+ head2 "界面汉化"
++if [ "${ACCEPTANCE_CI:-0}" = "1" ]; then
++  python3 -m py_compile tools/extract.py tools/clean.py tools/apply.py 2>/dev/null \
++    && ok "汉化流水线脚本可编译" || bad "汉化流水线脚本有语法错误"
++  if python3 - <<'PY'
++import json, os, sys
++
++parts = ["herdr", "cockpit1", "cockpit2", "cockpit3"]
++errs = []
++for p in parts:
++    files_p, zh_p = f"i18n/files/{p}.json", f"i18n/zh/{p}.json"
++    for path in (files_p, zh_p):
++        if not os.path.exists(path):
++            errs.append(f"缺 {path}")
++            continue
++        try:
++            data = json.load(open(path, encoding="utf-8"))
++        except Exception as exc:
++            errs.append(f"{path} 解析失败：{exc}")
++            continue
++        if not data:
++            errs.append(f"{path} 是空的")
++    if os.path.exists(zh_p):
++        try:
++            zh = json.load(open(zh_p, encoding="utf-8"))
++        except Exception:
++            zh = {}
++        blank = [k for k, v in zh.items() if not str(v).strip()]
++        if blank:
++            errs.append(f"{zh_p} 有 {len(blank)} 条空译文")
++        print(f"  {p}: 已译 {len(zh)}  未译 {sum(1 for k, v in zh.items() if v == k)}")
++for e in errs:
++    print("  !", e)
++sys.exit(1 if errs else 0)
++PY
++  then ok "四个分区的汉化数据齐全"
++  else bad "汉化数据校验不通过"
++  fi
++  finish "i18n"
++fi
+ python3 tools/extract.py >/dev/null 2>&1 || { bad "extract.py 跑不通"; finish "i18n"; }
+ for p in herdr cockpit1 cockpit2 cockpit3; do
+   python3 tools/clean.py "$p" >/dev/null 2>&1 || bad "clean.py $p 失败"
+
+Now validate YAML with ruby, and simulate the workflow's run + summary shell blocks locally (mimic GITHUB_OUTPUT/GITHUB_STEP_SUMMARY).
+
+Also check the mojibake in check-templates.sh (pre-existing, out of scope, but let me see if it's actually a display issue from the `（` char). Let me hexdump.
+hook: PreToolUse
+hook: PreToolUse Completed
+hook: PreToolUse
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && ruby -ryaml -e 'd=YAML.load_file(\".github/workflows/acceptance.yml\"); puts \"YAML OK\"; puts d.keys.inspect; puts d[\"jobs\"][\"acceptance\"][\"steps\"].map{|s| s[\"name\"]}.inspect; puts (d[true]||d[\"on\"]).inspect' 2>&1" in /Users/csb/Desktop/musey-herdr-theme
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && grep -n '模板数量' tools/acceptance/check-templates.sh | hexdump -C | head -5" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+00000000  37 3a 5b 20 22 24 4e 22  20 2d 67 65 20 33 30 20  |7:[ "$N" -ge 30 |
+00000010  5d 20 26 26 20 6f 6b 20  22 e6 a8 a1 e6 9d bf e6  |] && ok ".......|
+00000020  95 b0 e9 87 8f 20 24 7b  4e 7d ef bc 88 3e 3d 33  |..... ${N}...>=3|
+00000030  30 ef bc 89 22 20 7c 7c  20 62 61 64 20 22 e6 a8  |0..." || bad "..|
+00000040  a1 e6 9d bf e6 95 b0 e9  87 8f 20 24 7b 4e 7d ef  |.......... ${N}.|
+
+ succeeded in 75ms:
+YAML OK
+["name", true, "permissions", "jobs"]
+["检出代码", "准备 Python", "准备 Node", "跑验收", "写 job summary"]
+{"push" => nil, "pull_request" => nil}
+
+YAML valid, `on:` parsed as `true` key (YAML 1.1 style) — GitHub Actions handles it correctly (it expects `on`). Good.
+
+The check-templates.sh line: `ok "模板数量 ${N}（>=30）"` — so where did the mojibake come from? The output showed "模板数量 ��>=30）" — but `${N}` was empty and "（" is `ef bc 88`... The output showed "模板数量 ��>=30）". Hmm, "（" = ef bc 88 → if N is empty, output "模板数量 （>=30）". The `��` is 2 bytes... it printed 2 replacement chars. Whatever: N came out empty? Because `wc -l` on `ls templates/*.md` — N should be 34.
+
+Hmm wait, in the output the line was "模板数量 ��>=30）" — that's 2 replacement chars where "34（" (5 bytes: 33 34 ef bc 88) would be. Actually if the terminal/pipe mangled... The earlier local run showed "PASS 模板数量 ��>=30）". Possibly `N` = "34" got printed but my earlier `tail` cut? No.
+
+Let me test directly: `N=$(ls templates/*.md | wc -l); echo "模板数量 $N（>=30）"`. The odd part: the "（" is ef bc 88 and appears as "��" (2 chars) — consistent with ef bc being invalid pairs and 88 with next byte? Wait "（" followed by ">" — 88 3e: 0x88 is a continuation byte; 0x3e is ASCII. In UTF-8, ef bc 88 is complete. So it should print fine.
+
+Unless... N is empty and the shell ate it. Hmm: `[ "$N" -ge 30 ]` with N="34" → ok "模板数量 34（>=30）". Displayed as "模板数量 ��>=30）"?? That doesn't match either.
+
+Let me just run that single line and hexdump the output to see. Might be an artifact of the ok() printf with %s — no.
+
+Actually! Maybe it's `head2`/printf and the terminal. Let me test directly.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'cd /Users/csb/Desktop/musey-herdr-theme && N=$(ls templates/*.md 2>/dev/null | wc -l | tr -d '"' '); echo \"N=["'$N]"; printf '"'  PASS 模板数量 %s（>=30）\\n' \""'$N" | hexdump -C | head -4' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+N=[33]
+00000000  20 20 50 41 53 53 20 e6  a8 a1 e6 9d bf e6 95 b0  |  PASS .........|
+00000010  e9 87 8f 20 33 33 ef bc  88 3e 3d 33 30 ef bc 89  |... 33...>=30...|
+00000020  0a                                                |.|
+00000021
+
+So the actual output is "模板数量 33（>=30）" — fine. The mojibake in my earlier output was a rendering artifact of my terminal/tool (probably the `（` char). Not a real issue. (Earlier "��" appeared because of tool output encoding.) Ignore.
+
+Wait, but "模板数量 33" vs earlier showing "模板数量 ��" — earlier the numbers were also missing. It's the tool's output rendering of certain bytes. Fine.
+
+Now simulate the workflow run + summary blocks locally to make sure the shell is right.
+
+Simulate:
+```
+export GITHUB_OUTPUT=/tmp/gho GITHUB_STEP_SUMMARY=/tmp/ghs
+: > $GITHUB_OUTPUT; : > $GITHUB_STEP_SUMMARY
+bash -e -c '<run block>'
+```
+Let me extract the run block from the YAML and execute it with bash -e (GitHub default: `bash -e {0}`).
+
+I'll write the run block to a temp file and run with `bash -e`.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && ruby -ryaml -e 'd=YAML.load_file(\".github/workflows/acceptance.yml\"); d[\"jobs\"][\"acceptance\"][\"steps\"].each{|s| File.write(\"/tmp/step_#{s[\"name\"]}.sh\", s[\"run\"]) if s[\"run\"]}' && export GITHUB_OUTPUT=/tmp/gho GITHUB_STEP_SUMMARY=/tmp/ghs && : > "'$GITHUB_OUTPUT && : > $GITHUB_STEP_SUMMARY && bash -e /tmp/step_跑验收.sh; echo "STEP_EXIT=$?"; echo "--- GITHUB_OUTPUT:"; cat $GITHUB_OUTPUT; echo "--- summary:"; cat $GITHUB_STEP_SUMMARY | head -20' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 4363ms:
+
+======== check-repo.sh ========
+
+== 仓库形象 ==
+  [32mPASS[0m MIT 协议存在
+  [32mPASS[0m 署名 Musey
+  [32mPASS[0m 无上游源码目录
+  [31mFAIL[0m docs/herdr-生态调研.md 有上游品牌痕迹
+  [31mFAIL[0m docs/TODO.md 有上游品牌痕迹
+  [31mFAIL[0m docs/需求台账.md 有上游品牌痕迹
+  [32mPASS[0m README 与 docs 无上游品牌痕迹
+  [32mPASS[0m README 含主题名
+  [32mPASS[0m logo 存在
+  [32mPASS[0m README 含架构图
+  [32mPASS[0m 仓库只有一个布局文件
+
+---- repo: 8 项通过 / 3 项失败 ----
+
+======== check-templates.sh ========
+
+== 角色模板 ==
+  [32mPASS[0m 模板数量 33（>=30）
+  [32mPASS[0m 上游命名模板已移除
+  [32mPASS[0m setup-project-workflow 已改名到位
+  [32mPASS[0m 全部模板 frontmatter 三字段齐全且行数达标
+  [32mPASS[0m 无上游品牌痕迹
+
+---- templates: 5 项通过 / 0 项失败 ----
+
+======== check-skills.sh ========
+
+== 常驻技能 ==
+  [32mPASS[0m 14 个技能齐全
+  [32mPASS[0m 技能 frontmatter 与行数抽查完毕
+  [32mPASS[0m 无上游品牌痕迹
+
+---- skills: 3 项通过 / 0 项失败 ----
+
+======== check-mods.sh ========
+
+== 自研 mods ==
+  [32mPASS[0m 已检查 3 个 mod 的 mod.json 与 JS 语法
+  [32mPASS[0m 无上游品牌痕迹
+
+---- mods: 2 项通过 / 0 项失败 ----
+
+======== check-i18n.sh ========
+
+== 界面汉化 ==
+  [32mPASS[0m 抽取与过滤流水线可跑通
+  [32mPASS[0m 四个分区回写无语法错误
+  herdr: 候选 98  已译 332  未译 89
+  cockpit1: 候选 102  已译 295  未译 75
+  cockpit2: 候选 178  已译 505  未译 122
+  cockpit3: 候选 244  已译 448  未译 215
+  合计未译 501
+
+---- i18n: 2 项通过 / 0 项失败 ----
+
+========================================
+总体：有失败项
+STEP_EXIT=1
+--- GITHUB_OUTPUT:
+exit_code=1
+--- summary:
+
+Whoa — several important observations:
+
+1. The run block ran WITHOUT ACCEPTANCE_CI=1 (I didn't export it in this simulation) → it ran the full macOS path (extract/apply worked locally since the app is installed). Fine.
+
+2. "vendor 目录还在" PASSED this time?! Because `bash -e /tmp/step...` — no wait, it says PASS 无上游源码目录. Hmm! Earlier it said FAIL vendor 目录还在. Why now PASS?
+
+Oh! Because in the previous run I ran run-all.sh from the repo root... vendor still exists. Let me check: does `vendor/` still exist? Earlier `ls` showed `vendor`. The check is `[ -d vendor ] && bad "vendor 目录还在" || ok "无上游源码目录"`. Note: `bad` increments FAIL and prints FAIL, but then `|| ok` — wait: `[ -d vendor ] && bad(...) || ok(...)`. Since `bad` returns 0 (printf succeeds!), the `||` branch doesn't run... Actually `bad` prints and returns printf's status = 0 → `||` not executed → only FAIL printed. So earlier it printed FAIL. Now it printed PASS 无上游源码目录 → means `[ -d vendor ]` was false → vendor directory doesn't exist now?!
+
+Did something delete vendor? Hmm — my `python3 -m py_compile`? No. Let me check ls.
+
+Wait, maybe the earlier runs were in a different cwd? No, same.
+
+Actually, hmm: `/tmp/step_跑验收.sh` runs `bash tools/acceptance/run-all.sh` with cwd = repo root (I ran from repo root). Same.
+
+Let me check if vendor/ exists now.
+
+3. The summary file is empty because the summary step wasn't run in this simulation (I only ran the run step). Need to run the summary step too.
+
+Let me check vendor existence and rerun with the summary step and ACCEPTANCE_CI=1.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'cd /Users/csb/Desktop/musey-herdr-theme && ls -la | rtk grep -i vendor; echo "exit=$?"; rtk ls vendor 2>&1 | head; rtk git status --porcelain | head -20' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+exit=1
+ls: vendor: No such file or directory
+ D README.md
+ M docs/TODO.md
+ M install.sh
+ M tools/__pycache__/extract.cpython-314.pyc
+D  vendor/LICENSE.mattpocock-skills
+?? .dispatch/
+?? .github/
+?? acceptance.log
+?? "docs/herdr-\347\224\237\346\200\201\350\260\203\347\240\224.md"
+?? "docs/\344\276\246\345\257\237/"
+?? "docs/\347\273\210\347\253\257\346\211\213\345\206\214.md"
+?? mods/mod-manager/
+?? mods/work-items/
+?? skills/
+?? tools/acceptance/
+?? tools/dispatch/
+The working tree changed under me — someone (the user, or another agent/session) is concurrently modifying the repo: vendor/ deleted, README.md deleted, docs/TODO.md modified, install.sh modified. This is concurrent activity (the 主管 or another agent is working in the same directory).
+
+Also `acceptance.log` was created by my simulation in the repo root — I should delete it (it's my artifact, untracked).
+
+Note: README.md is deleted now → check-repo will fail differently ("README 缺主题名"). Not my concern; concurrent work.
+
+I should be careful: my changes are .github/workflows/acceptance.yml, .github/README.md, tools/acceptance/check-i18n.sh. The concurrent edits are elsewhere.
+
+Let me clean up acceptance.log from the repo root and re-run the simulation writing logs to /tmp instead (workflow writes acceptance.log in repo root during CI — that's fine there, it's ephemeral in CI; but locally it pollutes. I could direct the log to a path outside the repo? In CI, workspace is disposable, so acceptance.log in the root is fine. But to avoid polluting a dev's local tree... CI only runs in CI. Keep it simple: keep acceptance.log at repo root but note it. Alternatively write to $RUNNER_TEMP. Cleaner: `acceptance.log` in workspace is conventional and ephemeral in CI. But the summary step needs the same path — same workspace, fine. I'll keep it but add it to .gitignore? .gitignore isn't in my allowed file list (only .github/workflows/acceptance.yml and .github/README.md are 可改, plus tools/acceptance/check-i18n.sh). So no .gitignore change. I could write the log to `$RUNNER_TEMP/acceptance.log` to avoid polluting the repo — that's clean and no extra files. But then the summary step needs the same var; RUNNER_TEMP is available in all steps. Let's use `$RUNNER_TEMP/acceptance.log`.
+
+Hmm, but if someone runs the workflow locally... not applicable.
+
+Let me switch to RUNNER_TEMP. But careful: `$RUNNER_TEMP` is set by the runner in every step. Yes.
+
+Also delete my local acceptance.log.
+
+Then re-run the simulation of both steps with ACCEPTANCE_CI=1 to validate the summary output. Note the concurrent repo edits mean check-repo results will vary; that's fine.
+
+Let me patch the workflow to use RUNNER_TEMP.
+apply patch
+patch: completed
+/Users/csb/Desktop/musey-herdr-theme/.github/workflows/acceptance.yml
+diff --git a/.github/README.md b/.github/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..aec62f3f1e9f0b7f642a96aafb0da4d0cf451c61
+--- /dev/null
++++ b/.github/README.md
+@@ -0,0 +1,24 @@
++# .github
++
++仓库的 GitHub 配置目录。
++
++## acceptance 工作流
++
++- 文件：`workflows/acceptance.yml`
++- 触发：每次 push 与 PR
++- 内容：ubuntu 上跑 `tools/acceptance/run-all.sh`（Python 3 + Node 20），输出写进 Actions 的 job summary
++
++### 徽章
++
++根 README.md 由验收脚本管着（不能随意改），需要徽章时把下面这段贴到根 README 顶部：
++
++```markdown
++[![acceptance](https://github.com/musey168/musey-herdr-theme/actions/workflows/acceptance.yml/badge.svg)](https://github.com/musey168/musey-herdr-theme/actions/workflows/acceptance.yml)
++```
++
++### CI 与本地的差别
++
++CI 机器上没装 Herdr 应用（`~/.config/herdr-app/mods` 不存在），抽取/回写这三步跑不了。
++所以 CI 用 `ACCEPTANCE_CI=1` 跑验收：`tools/acceptance/check-i18n.sh` 在该模式下跳过抽取与回写，
++改成校验仓库自带的 `i18n/files/*.json` 和 `i18n/zh/*.json`（结构完整、译文非空），
++并打印各分区已译/未译条数。本机（macOS）跑验收仍是完整链路。
+diff --git a/.github/workflows/acceptance.yml b/.github/workflows/acceptance.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ac64a8f2e1fdbdffea3598bdceff953ecff0f40
+--- /dev/null
++++ b/.github/workflows/acceptance.yml
+@@ -0,0 +1,56 @@
++name: acceptance
++
++on:
++  push:
++  pull_request:
++
++permissions:
++  contents: read
++
++jobs:
++  acceptance:
++    name: 验收脚本
++    runs-on: ubuntu-latest
++    steps:
++      - name: 检出代码
++        uses: actions/checkout@v4
++
++      - name: 准备 Python
++        uses: actions/setup-python@v5
++        with:
++          python-version: '3.x'
++
++      - name: 准备 Node
++        uses: actions/setup-node@v4
++        with:
++          node-version: '20'
++
++      - name: 跑验收
++        id: run
++        env:
++          ACCEPTANCE_CI: '1'
++        run: |
++          set +e
++          set -o pipefail
++          LOG="$RUNNER_TEMP/acceptance.log"
++          bash tools/acceptance/run-all.sh 2>&1 | tee "$LOG"
++          rc=${PIPESTATUS[0]}
++          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
++          exit $rc
++
++      - name: 写 job summary
++        if: always()
++        run: |
++          {
++            echo "## acceptance 结果"
++            echo ""
++            echo "退出码：${{ steps.run.outputs.exit_code || '未知' }}"
++            echo ""
++            echo '```'
++            if [ -f "$RUNNER_TEMP/acceptance.log" ]; then
++              LC_ALL=C sed -e 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acceptance.log"
++            else
++              echo "（没有日志，验收脚本未启动）"
++            fi
++            echo '```'
++          } >> "$GITHUB_STEP_SUMMARY"
+diff --git a/tools/acceptance/check-i18n.sh b/tools/acceptance/check-i18n.sh
+index 1b73f7ba3462cd32290b7eaf5f214b4519207824..62e09f26df1af0a64de05ce2a6bb12395dfdfec3
+--- a/tools/acceptance/check-i18n.sh
++++ b/tools/acceptance/check-i18n.sh
+@@ -1,8 +1,49 @@
+ #!/usr/bin/env bash
+ # 验收：汉化流水线可跑通，且不留成片英文
++# CI 模式（ACCEPTANCE_CI=1）：CI 上没装 Herdr 应用（~/.config/herdr-app/mods 不存在），
++# 抽取/回写这三步跑不了，改成校验仓库自带的汉化数据（i18n/files、i18n/zh）。
+ source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+ cd "$ROOT" || exit 1
+ head2 "界面汉化"
++if [ "${ACCEPTANCE_CI:-0}" = "1" ]; then
++  python3 -m py_compile tools/extract.py tools/clean.py tools/apply.py 2>/dev/null \
++    && ok "汉化流水线脚本可编译" || bad "汉化流水线脚本有语法错误"
++  if python3 - <<'PY'
++import json, os, sys
++
++parts = ["herdr", "cockpit1", "cockpit2", "cockpit3"]
++errs = []
++for p in parts:
++    files_p, zh_p = f"i18n/files/{p}.json", f"i18n/zh/{p}.json"
++    for path in (files_p, zh_p):
++        if not os.path.exists(path):
++            errs.append(f"缺 {path}")
++            continue
++        try:
++            data = json.load(open(path, encoding="utf-8"))
++        except Exception as exc:
++            errs.append(f"{path} 解析失败：{exc}")
++            continue
++        if not data:
++            errs.append(f"{path} 是空的")
++    if os.path.exists(zh_p):
++        try:
++            zh = json.load(open(zh_p, encoding="utf-8"))
++        except Exception:
++            zh = {}
++        blank = [k for k, v in zh.items() if not str(v).strip()]
++        if blank:
++            errs.append(f"{zh_p} 有 {len(blank)} 条空译文")
++        print(f"  {p}: 已译 {len(zh)}  未译 {sum(1 for k, v in zh.items() if v == k)}")
++for e in errs:
++    print("  !", e)
++sys.exit(1 if errs else 0)
++PY
++  then ok "四个分区的汉化数据齐全"
++  else bad "汉化数据校验不通过"
++  fi
++  finish "i18n"
++fi
+ python3 tools/extract.py >/dev/null 2>&1 || { bad "extract.py 跑不通"; finish "i18n"; }
+ for p in herdr cockpit1 cockpit2 cockpit3; do
+   python3 tools/clean.py "$p" >/dev/null 2>&1 || bad "clean.py $p 失败"
+
+hook: PreToolUse
+2026-12-09T08:10:33.792933Z ERROR codex_core::tools::router: error=exec_command failed: CreateProcess { message: "Rejected(\"`/bin/zsh -lc \\\"cd /Users/csb/Desktop/musey-herdr-theme && rm -f acceptance.log && ruby -ryaml -e 'd=YAML.load_file(\\\\\\\".github/workflows/acceptance.yml\\\\\\\"); d[\\\\\\\"jobs\\\\\\\"][\\\\\\\"acceptance\\\\\\\"][\\\\\\\"steps\\\\\\\"].each{|s| File.write(\\\\\\\"/tmp/step_#{s[\\\\\\\"name\\\\\\\"]}.sh\\\\\\\", s[\\\\\\\"run\\\\\\\"]) if s[\\\\\\\"run\\\\\\\"]}' && export GITHUB_OU…45 chars truncated…NNER_TEMP=/tmp && : > \\\"'$GITHUB_OUTPUT && : > $GITHUB_STEP_SUMMARY && ACCEPTANCE_CI=1 bash -e /tmp/step_跑验收.sh > /dev/null 2>&1; echo \\\"STEP_EXIT=$?\\\"; bash -e /tmp/step_写'\\\"\\\\\\\\ job\\\\\\\\ summary.sh; echo \\\\\\\"SUMMARY_EXIT=\\\"'$?\\\"; echo \\\"--- outputs:\\\"; cat $GITHUB_OUTPUT; echo \\\"--- summary head:\\\"; head -20 $GITHUB_STEP_SUMMARY'` rejected: rm -f style commands are not permitted. Use a safer approach\")" }
+hook: PreToolUse Completed
+The `rm -f` was rejected. Let me avoid rm; instead use `mv` to trash? Or just delete via a different means: `unlink acceptance.log`? Probably also blocked. Let me try `mv acceptance.log /tmp/`.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'cd /Users/csb/Desktop/musey-herdr-theme && [ -f acceptance.log ] && mv acceptance.log /tmp/acc-local.log; rtk ls acceptance.log 2>&1 | head -2; git status --porcelain | rtk grep acceptance.log; echo "cleaned"' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+ls: acceptance.log: No such file or directory
+cleaned
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && ruby -ryaml -e 'd=YAML.load_file(\".github/workflows/acceptance.yml\"); d[\"jobs\"][\"acceptance\"][\"steps\"].each{|s| File.write(\"/tmp/st_#{s[\"name\"].gsub(/ /,\"_\")}.sh\", s[\"run\"]) if s[\"run\"]}' && export GITHUB_OUTPUT=/tmp/gho GITHUB_STEP_SUMMARY=/tmp/ghs RUNNER_TEMP=/tmp && : > "'$GITHUB_OUTPUT && : > $GITHUB_STEP_SUMMARY && ACCEPTANCE_CI=1 bash -e /tmp/st_跑验收.sh > /dev/null 2>&1; echo "STEP_EXIT=$?"; bash -e /tmp/st_写_job_summary.sh; echo "SUMMARY_EXIT=$?"; echo "--- outputs:"; cat $GITHUB_OUTPUT; echo "--- summary:"; head -14 /tmp/ghs; echo "..."; tail -6 /tmp/ghs' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 756ms:
+STEP_EXIT=1
+/tmp/st_写_job_summary.sh: line 4: 退出码：${{ steps.run.outputs.exit_code || '未知' }}: bad substitution
+SUMMARY_EXIT=1
+--- outputs:
+exit_code=1
+--- summary:
+## acceptance 结果
+
+...
+## acceptance 结果
+
+
+Expected: the `${{ }}` expression is substituted by the Actions runner, not by bash. My local simulation can't expand it. Let me simulate by substituting the expression manually: replace `${{ steps.run.outputs.exit_code || '未知' }}` with `1` before running.
+
+Also note the step exited 1 because of bad substitution — in real Actions it's substituted before bash runs. Fine.
+
+Let me re-simulate with a sed-substituted copy.
+
+Also note the run step exited 1 → because check-repo fails (README.md deleted concurrently, docs brand). Expected pre-existing/concurrent state.
+
+Let me test the summary step properly.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && sed \"s|\\"'${{ steps.run.outputs.exit_code || '"'未知' }}|1|\" /tmp/st_写_job_summary.sh > /tmp/st_summary2.sh 2>/dev/null; python3 - <<'PY'
+import re
+s=open('/tmp/st_写_job_summary.sh').read()
+s=re.sub(r\"\\"'$'"\\{\\{["'^}]*'"\\}\\}\", \"1\", s)
+open('/tmp/st_summary2.sh','w').write(s)
+PY
+export GITHUB_OUTPUT=/tmp/gho GITHUB_STEP_SUMMARY=/tmp/ghs RUNNER_TEMP=/tmp; : > "'$GITHUB_STEP_SUMMARY; bash -e /tmp/st_summary2.sh; echo "SUMMARY_EXIT=$?"; echo "--- summary:"; cat $GITHUB_STEP_SUMMARY' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+SUMMARY_EXIT=0
+--- summary:
+## acceptance 结果
+
+退出码：1
+
+```
+
+======== check-repo.sh ========
+
+== 仓库形象 ==
+  PASS MIT 协议存在
+  PASS 署名 Musey
+  PASS 无上游源码目录
+  FAIL tools/ 有上游品牌痕迹
+  PASS README 与代码面无上游品牌痕迹
+grep: README.md: No such file or directory
+  FAIL README 缺主题名
+  PASS logo 存在
+grep: README.md: No such file or directory
+  FAIL README 缺架构图
+  PASS 仓库只有一个布局文件
+
+---- repo: 6 项通过 / 3 项失败 ----
+
+======== check-templates.sh ========
+
+== 角色模板 ==
+  PASS 模板数量 33（>=30）
+  PASS 上游命名模板已移除
+  PASS setup-project-workflow 已改名到位
+  PASS 全部模板 frontmatter 三字段齐全且行数达标
+  PASS 无上游品牌痕迹
+
+---- templates: 5 项通过 / 0 项失败 ----
+
+======== check-skills.sh ========
+
+== 常驻技能 ==
+  PASS 14 个技能齐全
+  PASS 技能 frontmatter 与行数抽查完毕
+  PASS 无上游品牌痕迹
+
+---- skills: 3 项通过 / 0 项失败 ----
+
+======== check-mods.sh ========
+
+== 自研 mods ==
+  PASS 已检查 3 个 mod 的 mod.json 与 JS 语法
+  PASS 无上游品牌痕迹
+
+---- mods: 2 项通过 / 0 项失败 ----
+
+======== check-i18n.sh ========
+
+== 界面汉化 ==
+  PASS 汉化流水线脚本可编译
+  herdr: 已译 332  未译 9
+  cockpit1: 已译 295  未译 27
+  cockpit2: 已译 505  未译 56
+  cockpit3: 已译 448  未译 40
+  PASS 四个分区的汉化数据齐全
+
+---- i18n: 2 项通过 / 0 项失败 ----
+
+========================================
+总体：有失败项
+```
+
+The workflow works end-to-end: log → summary with ANSI stripped.
+
+Note the repo state changed concurrently (README.md deleted, check-repo.sh rewritten by someone else — now checks "tools/ 有上游品牌痕迹" and "README 与代码面"). So another agent is actively editing the repo including tools/acceptance/check-repo.sh. My check-i18n.sh change might conflict or might be overwritten. Let me verify my check-i18n.sh is still intact and re-check that the CI-mode branch is there.
+
+Also interesting: the current check-repo.sh scans `tools/` for brand → "FAIL tools/ 有上游品牌痕迹". Hmm, does my change introduce brand traces into tools/? No. Let me check what triggers it — maybe tools/acceptance/_lib.sh contains BRAND regex (it does! _lib.sh contains the brand list 'mattpocock|matt pocock|...'). So check-repo's new version scanning tools/ flags _lib.sh itself → self-inflicted false positive. But that's the other agent's change, not mine. Still worth flagging? It's their problem; but it makes CI red. Hmm, my report should mention CI will be red due to check-repo (brand scan hits tools/acceptance/_lib.sh which literally contains the brand list, plus README.md 正在被并发删除/重建).
+
+Wait — is _lib.sh tracked? tools/acceptance/ is untracked entirely. When committed, the brand regex in _lib.sh will trip check-repo's tools/ scan. That's a real risk for CI green-ness, caused by the concurrency. I'll note it briefly in the report as 遗留 (not my file domain to change _lib.sh? Actually tools/acceptance/ is allowed to modify... but _lib.sh belongs to "tools/ 其它文件" → not allowed).
+
+Let me verify my check-i18n.sh is still intact after concurrent edits, and re-run the acceptance verification command from the task.
+
+Also double-check the final YAML content.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && rtk read tools/acceptance/check-i18n.sh --head-lines 20 && echo \"...\" && rtk grep -n 'ACCEPTANCE_CI' tools/acceptance/check-i18n.sh && echo \"=== yaml ===\" && rtk read .github/workflows/acceptance.yml" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+#!/usr/bin/env bash
+# 验收：汉化流水线可跑通，且不留成片英文
+# CI 模式（ACCEPTANCE_CI=1）：CI 上没装 Herdr 应用（~/.config/herdr-app/mods 不存在），
+# 抽取/回写这三步跑不了，改成校验仓库自带的汉化数据（i18n/files、i18n/zh）。
+source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+cd "$ROOT" || exit 1
+head2 "界面汉化"
+if [ "${ACCEPTANCE_CI:-0}" = "1" ]; then
+  python3 -m py_compile tools/extract.py tools/clean.py tools/apply.py 2>/dev/null \
+    && ok "汉化流水线脚本可编译" || bad "汉化流水线脚本有语法错误"
+  if python3 - <<'PY'
+import json, os, sys
+
+parts = ["herdr", "cockpit1", "cockpit2", "cockpit3"]
+errs = []
+for p in parts:
+    files_p, zh_p = f"i18n/files/{p}.json", f"i18n/zh/{p}.json"
+    for path in (files_p, zh_p):
+        if not os.path.exists(path):
+            errs.append(f"缺 {path}")
+...
+3:# CI 模式（ACCEPTANCE_CI=1）：CI 上没装 Herdr 应用（~/.config/herdr-app/mods 不存在），
+8:if [ "${ACCEPTANCE_CI:-0}" = "1" ]; then
+=== yaml ===
+name: acceptance
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    name: 验收脚本
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: 准备 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 跑验收
+        id: run
+        env:
+          ACCEPTANCE_CI: '1'
+        run: |
+          set +e
+          set -o pipefail
+          LOG="$RUNNER_TEMP/acceptance.log"
+          bash tools/acceptance/run-all.sh 2>&1 | tee "$LOG"
+          rc=${PIPESTATUS[0]}
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          exit $rc
+
+      - name: 写 job summary
+        if: always()
+        run: |
+          {
+            echo "## acceptance 结果"
+            echo ""
+            echo "退出码：${{ steps.run.outputs.exit_code || '未知' }}"
+            echo ""
+            echo '```'
+            if [ -f "$RUNNER_TEMP/acceptance.log" ]; then
+              LC_ALL=C sed -e 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acceptance.log"
+            else
+              echo "（没有日志，验收脚本未启动）"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+Everything intact. One more consideration: `LOG="$RUNNER_TEMP/acceptance.log"` — with `set +e`, if RUNNER_TEMP is unset (unlikely) the log path would be "/acceptance.log" → permission denied → tee fails but the script still runs. Fine.
+
+Also, `run-all.sh` currently uses `for s in ...; do bash "$s"` — it doesn't stop on failure, good.
+
+One more: the workflow's `name: acceptance` ✓, triggers on push & pull_request ✓.
+
+Final check with the task's acceptance command (already done: PASS). Let me run it once more exactly as specified to report output.
+
+Also: should I worry that check-i18n.sh in CI mode doesn't check "回写无语法错误"? Reported as 遗留.
+
+Also worth verifying: git status shows .github/ untracked (new). Good, no git add.
+
+Let me run the exact acceptance command.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme && python3 -c \"import yaml,sys;yaml.safe_load(open('.github/workflows/acceptance.yml'))\" 2>/dev/null || rtk grep -q 'jobs:' .github/workflows/acceptance.yml; echo \"yaml/grep="'$?"; rtk grep -q '"'run-all.sh' .github/workflows/acceptance.yml && echo PASS || echo FAIL; git status --porcelain | rtk grep -E '\\.github|acceptance'" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+yaml/grep=0
+PASS
+?? .github/
+?? tools/acceptance/
+
+codex
+**做了什么**
+
+- 新建 `.github/workflows/acceptance.yml`：`name: acceptance`，push + PR 触发，ubuntu-latest → checkout → setup-python(3.x)/setup-node(20) → `bash tools/acceptance/run-all.sh` → 无论成败都写 job summary（去掉 ANSI 的完整日志 + 退出码）。
+- `.github/README.md`：说明工作流、放好根 README 徽章片段（根 README 未动）。
+- `tools/acceptance/check-i18n.sh` 加 `ACCEPTANCE_CI=1` 分支（唯一改动的验收脚本）。
+
+**验收输出**：`grep -q 'run-all.sh'` → PASS；ruby YAML 解析通过（`on:`/`jobs` 正常）。本地按 workflow 步骤模拟跑通：日志进 summary 正常。
+
+**CI 里怎么处理 i18n**：CI 没有安装 Herdr 应用（`~/.config/herdr-app/mods` 不存在），抽取/回写必然报「缺失」，所以 CI 模式跳过这两步，改为校验仓库自带数据：`extract/clean/apply.py` 可编译、四个分区 `i18n/files/*.json` 与 `i18n/zh/*.json` 存在且合法非空、译文无空值，并打印各分区已译/未译条数（未译只统计不判失败）。本机 macOS 跑仍是完整链路。
+
+**遗留**：CI 目前会红，原因在 check-repo，与本次改动无关——`docs/` 里的品牌痕迹、`README.md` 正在被并发删除/重建、且新版 check-repo 扫 `tools/` 会命中 `tools/acceptance/_lib.sh` 里那份品牌正则本身；这些文件不在本次文件域，我没动。
+
+RESULT: DONE
+hook: Stop
+hook: Stop Completed
+tokens used
+69,860
+**做了什么**
+
+- 新建 `.github/workflows/acceptance.yml`：`name: acceptance`，push + PR 触发，ubuntu-latest → checkout → setup-python(3.x)/setup-node(20) → `bash tools/acceptance/run-all.sh` → 无论成败都写 job summary（去掉 ANSI 的完整日志 + 退出码）。
+- `.github/README.md`：说明工作流、放好根 README 徽章片段（根 README 未动）。
+- `tools/acceptance/check-i18n.sh` 加 `ACCEPTANCE_CI=1` 分支（唯一改动的验收脚本）。
+
+**验收输出**：`grep -q 'run-all.sh'` → PASS；ruby YAML 解析通过（`on:`/`jobs` 正常）。本地按 workflow 步骤模拟跑通：日志进 summary 正常。
+
+**CI 里怎么处理 i18n**：CI 没有安装 Herdr 应用（`~/.config/herdr-app/mods` 不存在），抽取/回写必然报「缺失」，所以 CI 模式跳过这两步，改为校验仓库自带数据：`extract/clean/apply.py` 可编译、四个分区 `i18n/files/*.json` 与 `i18n/zh/*.json` 存在且合法非空、译文无空值，并打印各分区已译/未译条数（未译只统计不判失败）。本机 macOS 跑仍是完整链路。
+
+**遗留**：CI 目前会红，原因在 check-repo，与本次改动无关——`docs/` 里的品牌痕迹、`README.md` 正在被并发删除/重建、且新版 check-repo 扫 `tools/` 会命中 `tools/acceptance/_lib.sh` 里那份品牌正则本身；这些文件不在本次文件域，我没动。
+
+RESULT: DONE

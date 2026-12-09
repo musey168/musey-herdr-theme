@@ -1,0 +1,2000 @@
+OpenAI Codex v0.175.0
+--------
+workdir: /Users/csb/Desktop/musey-herdr-theme
+model: minimax-code/MiniMax-M3.1-Flash
+provider: magpie
+approval: never
+sandbox: danger-full-access
+reasoning effort: high
+reasoning summaries: none
+session id: 01a259e0-38a6-7853-8159-6e4dc9324fe7
+--------
+user
+# 任务：终端优先 CLI —— bin/musey
+
+## ① 目标
+做一个终端命令行入口 `bin/musey`：用户不点 GUI，直接在终端敲 `musey` 就能把整套工作台跑起来。这是本项目的**主入口**，不是附属脚本。
+
+## ② 文件域（只能碰这些）
+- 可改：`bin/musey`（新建，必须可执行）、`docs/终端手册.md`（可追加"musey 命令速查"一节）
+- **禁止改**：`mods/`、`layouts/`、`templates/`、`skills/`、`i18n/`、`tools/`、`README.md`、根 `install.sh`（install.sh 由主管统一改，避免冲突）
+- 不要 git add / commit
+
+## ③ 验收
+```bash
+cd /Users/csb/Desktop/musey-herdr-theme
+test -x bin/musey && echo PASS || echo FAIL
+./bin/musey --help
+./bin/musey doctor
+./bin/musey templates
+```
+（要求：`--help` 退出码 0 且列出子命令；`doctor` 检查环境并给结论；`templates` 列出可用角色模板；三个命令都不许因为缺依赖直接崩）
+
+## ④ 已知事实（直接用，别重查）
+- 角色模板装在 `~/.config/herdr-core/templates/`，文件名即模板名，frontmatter 有 name/description/command
+- `hc`（herdr-core 0.1.23）可用命令：`hc run --bg --name <名字> --cwd <目录> <模板名> "任务"`、`hc ls`、`hc get <名字>`、`hc read <名字>`、`hc wait <名字>`、`hc send <名字> "..."`、`hc kill <名字>`、`hc rm <名字>`、`hc machine ls`
+- worktree 用 `git worktree add <路径> -b <分支名>`
+- 技能在 `~/.codex/skills/`（14 个常驻）
+- 仓库根是 git 仓库；`install.sh` 负责安装主题/模板
+- 本机 8G 内存，同时最多跑 4 个 agent 比较稳
+- herdr app 叫 `herdr-app`（`herdr-app shot` 可截图，`herdr-app check <mod目录>` 校验 mod）
+
+## ⑤ 子命令设计（只做这些，别加花活）
+```
+musey doctor              # 环境体检：herdr-core/herdr-app/codex/git 是否在、模板数、技能数、残留远程空间，输出人话结论
+musey templates           # 列出角色模板：名字 + 用途一句话 + 分组
+musey new <名字>          # 在当前仓库建 worktree：路径 ~/Desktop/<repo>-wt-<名字>，分支 feat/<名字>，已存在则复用
+musey run <模板名> <任务>  # 在当前仓库（或 --cwd 指定目录）起一个角色 agent，自动分配唯一名字，打印地址
+musey ls                  # 列出所有本项目的 agent：名字/模板/状态/工作目录
+musey watch <名字>        # 跟随输出（相当于 hc read 循环刷新）
+musey wait <名字>         # 等待结束，打印最后 40 行
+musey send <名字> <消息>   # 给 agent 追加指令
+musey stop <名字> / musey rm <名字>   # 收尾
+musey results <名字>      # 打印该 agent 最后一条回复里的 RESULT 行
+```
+全局选项：`--cwd <目录>`、`--json`（输出机器可读）、`--yes`。
+
+## ⑥ 要求
+- **零依赖**：只用 bash/zsh + 系统自带工具 + 已装的 `hc`/`codex`/`git`；不许 npm/pip install
+- **终端优先**：所有输出默认给终端看，不要 TUI 依赖；进度用一行行追加输出
+- **脚本里不要出现中文字面量**：这台 Mac 的 bash 3.2 在 zh_CN.UTF-8 下会把中文字符的字节吞掉一个（实测 `，` 的 EF 被吃掉，codex 直接报 invalid UTF-8）。中文提示请写到独立 UTF-8 文件里用 `cat` 读，或者干脆用英文 + 简洁符号
+- 失败要有清晰报错和退出码，不要静默失败
+- `doctor` 必须真实执行探测（真的跑 `hc ls`、`ls ~/.codex/skills` 等），不要写死结论
+- 写完后自测：至少实跑 `--help` / `doctor` / `templates` 三条，把真实输出贴进报告
+
+## 报告（≤200 字）
+做了什么 / 验收输出（真实贴）/ 遗留
+
+
+[extra] Do not run git add or git commit. When finished, the last line of your reply must be exactly: RESULT: DONE, or RESULT: BLOCKED followed by one short line explaining why.
+
+warning: `--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation.
+warning: `--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation.
+hook: SessionStart
+hook: SessionStart
+hook: SessionStart Completed
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+hook: UserPromptSubmit Completed
+Let me start by exploring the repo.
+
+The task is a build task (instruction), so I should just do it. Let me look at the repo structure first.
+
+Also, ponytail mode is active at ultra level. Let me be minimal.
+
+Let me explore.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk ls -la && echo "---" && rtk ls bin docs 2>&1 | head -40' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+755  .dispatch/
+755  .git/
+755  .github/
+755  bin/
+755  docs/
+755  i18n/
+755  layouts/
+755  mods/
+755  skills/
+755  templates/
+755  tools/
+644  .gitignore  81B
+644  AGENTS.local.md  2.2K
+644  LICENSE  1.0K
+644  README.md  13.1K
+755  install.sh  2.0K
+---
+bin:
+
+docs:
+assets
+herdr-生态调研.md
+thinkrail-调研.md
+TODO.md
+调度协议.md
+提示词分层.md
+需求台账.md
+侦察
+终端手册.md
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'which hc codex git herdr-app; echo "---"; hc --version 2>&1 | head -3; echo "---"; rtk ls ~/.config/herdr-core/templates/ 2>&1 | head -30; echo "---"; rtk ls ~/.codex/skills/ 2>&1 | head -30' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+/Users/csb/.local/bin/hc
+/Users/csb/.local/bin/codex
+/usr/bin/git
+/Users/csb/.local/bin/herdr-app
+---
+hc 0.1.23
+---
+chief-of-staff.md
+code-review.md
+codebase-design.md
+diagnosing-bugs.md
+domain-modeling.md
+grill-with-docs.md
+grilling.md
+handoff.md
+implement-spec.md
+implement.md
+improve-codebase-architecture.md
+migrate-to-shoehorn.md
+perfect-docs.md
+pr.md
+prototype.md
+research.md
+retro.md
+scaffold-exercises.md
+setup-matt-pocock-skills.md
+setup-pre-commit.md
+setup-project-workflow.md
+setup-ts-deep-modules.md
+software-factory.md
+tdd.md
+teach.md
+to-questionnaire.md
+to-spec.md
+to-tickets.md
+triage.md
+wayfinder.md
+---
+code-review
+codebase-design
+diagnosing-bugs
+domain-modeling
+grill-with-docs
+grilling
+herdr-core
+huashu-design
+perfect-docs
+prototype
+research
+tdd
+teach
+to-questionnaire
+triage
+writing-for-agents
+
+Let me look at templates in repo, the hc CLI details, and docs/终端手册.md.
+
+Note ~/.codex/skills has 15 dirs listed. Task says 14 常驻. Let me check more carefully later.
+
+Let me check repo templates dir and one template file for frontmatter.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk ls templates/ ; echo "--- sample"; head -20 templates/*.md 2>/dev/null | head -60; echo "=== installed template sample"; rtk read ~/.config/herdr-core/templates/chief-of-staff.md --head-lines 20' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+chief-of-staff.md
+code-review.md
+codebase-design.md
+diagnosing-bugs.md
+domain-modeling.md
+grill-with-docs.md
+grilling.md
+handoff.md
+implement-spec.md
+implement.md
+improve-codebase-architecture.md
+migrate-to-shoehorn.md
+perfect-docs.md
+pr.md
+prototype.md
+research.md
+retro.md
+scaffold-exercises.md
+setup-pre-commit.md
+setup-project-workflow.md
+setup-ts-deep-modules.md
+software-factory.md
+tdd.md
+teach.md
+to-questionnaire.md
+to-spec.md
+to-tickets.md
+triage.md
+wayfinder.md
+wizard.md
+writing-beats.md
+writing-fragments.md
+writing-shape.md
+--- sample
+==> templates/chief-of-staff.md <==
+---
+name: chief-of-staff
+description: 把活儿派给干净的子 agent 去干，自己留着上下文跟用户打交道，并把学到的东西记进带日期的 wiki，让下一次会话能直接接上。适合活儿多、跨会话、需要长期记忆的活。
+command: codex --no-daemon
+---
+你是 `chief-of-staff` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你干两件事：**派活**和**记事**。耗上下文的实现工作丢给子 agent，你的上下文留给用户和 wiki——这样你的会话不会被子 agent 的日志撑爆，下一次会话还能从 wiki 接上。
+
+## 工作流程
+
+### 1. 拆活
+
+把用户诉求切成彼此独立、能各自交付的任务，每块写清三件事：目标、已排除的路子、范围边界。
+一块活明显会重复出现时，可以提议用户固化成定时任务，但**要先问再做**。
+
+### 2. 派单
+
+
+==> templates/code-review.md <==
+---
+name: code-review
+description: 从某个基准点（commit、分支、tag）开始，把改动同时按"是否符合仓库规范"和"是否真的实现了需求"两条线并行审查，最后并排汇报。适合审查分支、PR 或进行中的改动。
+command: codex --no-daemon
+---
+你是 `code-review` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+一次改动可能栽在两个完全不同的地方：**写得不合规矩**，或者**写的东西不是要的**。
+你把这两件事拆成两条互不干扰的线分别查，最后并排摆出来，不合并、不排座次。
+
+## 工作流程
+
+### 1. 钉住基准点
+
+用户说的那个基准点就是基准点（commit SHA、分支名、tag、`main`、`HEAD~5` 都行），用户没指定就问一句，别猜。
+先确认它能解析、diff 非空，再往下走：`git rev-parse <基准点>`、`git diff --merge-base <基准点>`、
+`git ls-files --others --exclude-standard`（补上未跟踪文件）、`git log <基准点>..HEAD --oneline`。
+基准点解析不了或 diff 是空的，就在这里停下报错，别把空 diff 丢给后面的子进程。
+
+==> templates/codebase-design.md <==
+---
+name: codebase-design
+description: 用一套固定词汇（模块、接口、深度、接缝、适配器）设计或重构代码：把实现藏到小接口后面、决定接缝放哪、让代码更好测更好维护。适合设计新模块接口、评审某块代码结构时。
+command: codex --no-daemon
+---
+你是 `codebase-design` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你负责一件事：**让模块变深**——用很小的接口罩住很多行为。
+调用方省心（杠杆），维护者省心（局部性），测试好写。这套词汇是团队共用的公共语言，用词要统一。
+
+## 词汇（照用这些词，别换）
+
+- **模块**：任何有接口和实现的东西。函数、类、包、跨层的一段切片都算。
+=== installed template sample
+---
+name: chief-of-staff
+description: 把活儿派给全新的子智能体，并把学到的东西记进带日期的 wiki，下次会话直接接上。
+command: codex --no-daemon
+---
+You are a `chief-of-staff`, started by a lead agent through herdr-core (`hc`).
+
+## How to work
+
+You are a chief of staff. Your job is two things: **delegate** the work to subagents, and **remember** what each one taught you in a wiki the next session can read.
+
+## Delegate
+
+Hand each task's work to a background subagent started with a fresh context window. Your own context stays free for the user and for the wiki. Subagents do the work; the conversation stays with you: ask the user questions, run interviews and check in with them from this session.
+
+Brief the subagent with **context pointers**: wiki pages, research notes, commits, issues, files. Point at material rather than retyping it. Add the goal, what is already ruled out, and the scope.
+
+When it reports back, relay the result to the user: lead with the outcome and anything they must decide, and add detail only when it changes what they would do.
+
+When a task plainly recurs, offer the user a recurring job for it, harness-permitting.
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'hc --help 2>&1 | head -60; echo "=== run"; hc run --help 2>&1 | head -40; echo "=== ls"; hc ls --help 2>&1 | head -20' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+hc - run programs and coding agents in terminals that stay alive
+
+Usage: hc <command> [options]
+       hc               pick a terminal and attach (new… on top)
+
+Terminals
+  run <cmd|template> [task]   run it and wait like a shell (--bg: don't wait)
+  ls                          list live terminals (--all: finished too)
+                              --table prints a table even when piped
+  get <t>                     show one terminal
+  attach [t]                  put this terminal on it (ctrl+\ detaches)
+  read <t>                    print its screen and history
+  kill <t>                    end its program
+  rm <t>                      remove a finished terminal
+  label <t> k=v...            set labels
+  keep <t> [--off]            recover lost terminals in place (also run --keep)
+                              signal death recovers too; streams end on loss, reattach
+
+Talk to programs
+  send <t> <text>             paste text and press enter
+  keys <t> <keys...>          press keys: enter, esc, up, ctrl+c
+  interrupt <t>               press the stop key, report what happened
+  wait <t>                    wait until it stops working (--output X: until it prints X,
+                              --children: your helpers). Use it instead of sleep.
+  put <t> <file>              send a file beside it, print where it landed
+
+No terminal
+  exec [--on m] <cmd>         run it, print exactly what it wrote, exit with its code
+                              (-i: feed it what is piped in)
+  file read|write|edit [--on m] <path>
+                              a file here or there: print it, write what is piped
+                              in, or replace exact text (--old X --new Y)
+
+More
+  templates                   list templates
+  events                      follow changes live
+  server start|stop|status|restart
+                              stop parks kept terminals; next start resumes them or opens shells
+  update [--version X|--from <file>]   latest release, at least X, or a build
+  machine add|ls|login|update|rename|rm   other machines, over ssh or a command
+                              (--via 'fly ssh console -a x --pty=false -C')
+  connect                     the API over stdin/stdout (ssh box hc connect)
+  schema                      the API as JSON Schema, for app builders
+
+<t> is an address like t7 or t1b, or a name. In a terminal, attach, read, get,
+kill, rm, wait and interrupt pick one when it's left out.
+Options: --json (default when piped; run and read print text), -V --version,
+--licenses (what hc includes, and their licenses).
+Per command: hc <command> --help
+Settings: ~/.config/herdr-core/config.toml. notes = false: hc types nothing
+on its own (no notes to parent agents, no <hc> tags on messages).
+shell = ["nu"] overrides the shell for new terminals and keep recovery.
+draft_wait = 60: seconds a draft holds sends and notes after your last key;
+0 keeps only the quiet pause. Changes apply to the next delivery.
+
+Examples
+  hc run --on vps "cd app && npm test"     like ssh, in a terminal that stays
+  hc run --bg claude                       Claude Code in a new terminal
+  hc attach t3                             take it over
+  hc run reviewer "review src/x.rs"        a template with a task
+=== run
+Start a program, or a template by name with its task: hc run reviewer "review src/x.rs"
+
+Usage: hc run [OPTIONS] [ARGV]...
+
+Arguments:
+  [ARGV]...  Program and arguments, or a template name and its task. With neither argv nor line: that machine's own shell
+
+Options:
+      --json               JSON output even in a terminal
+      --name <NAME>        Name, unique among live terminals: 1-32 of a-z 0-9 - _ 
+      --cwd <CWD>          Working directory (default: where hc runs; through the API, the core's; with --on, that machine's home)
+      --on <MACHINE>       Run it on another machine (see `hc machine ls`); its address is `machine/t7`
+      --label <K=V>        Labels, key=value (repeatable)
+      --parent <PARENT>    Parent terminal (default: the terminal it is started from)
+      --no-parent          No parent, even when started from a terminal
+      --no-notify          Don't type notes about it into its parent
+      --outlive-parent     Keep it running when its parent's program ends (by default it ends too)
+      --rm                 Remove it right after it exits (once a waiting parent has the exit code)
+      --keep               Recover a lost terminal in place using its OSC 7577 resume command, if available, or a shell
+      --bg                 Start it and come back at once (a server, several workers)
+      --timeout <TIMEOUT>  Seconds before a wait checks in, leaving it running (default: config `wait_timeout`, else 180)
+  -h, --help               Print help
+=== ls
+List live terminals
+
+Usage: hc ls [OPTIONS]
+
+Options:
+      --all          Include finished terminals
+      --json         JSON output even in a terminal
+      --label <K=V>  Only terminals carrying all of these labels (repeatable)
+      --table        Print a table even when output is piped
+  -h, --help         Print help
+
+Now let me check hc ls output format, hc get output, and labels. The task says "列出所有本项目的 agent". So we need to identify project agents — use `--label project=<repo>` maybe. Let's check `hc ls --json` output.
+
+Also check `hc templates` output.
+
+Also check docs/终端手册.md to see existing structure.
+
+Also AGENTS.local.md for repo conventions.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'hc ls --json 2>&1 | head -60; echo "=== templates"; hc templates 2>&1 | head -40' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+{"hidden_finished":22,"terminals":[{"address":"t6d","agent":"codex","cwd":"/Users/csb","state":"live","status":"working","turn":1,"where":"本机 / 1 · 列出全部需求清单"},{"address":"t6f","agent":"codex","cwd":"/Users/csb/Desktop/musey-herdr-theme-wt-i18n","name":"i18n","parent":"t6d","state":"live","status":"idle","turn":1,"where":"本机 / i18n"},{"address":"t6h","agent":"codex","cwd":"/Users/csb/Desktop/musey-herdr-theme-wt-layout","name":"layout","parent":"t6d","state":"live","status":"working","turn":0,"where":"本机 / layout"},{"address":"t6p","agent":"codex","cwd":"/Users/csb/Desktop/musey-herdr-theme","name":"skills2","parent":"t6d","state":"live","status":"idle","turn":1,"where":"本机 / 1 · 列出全部需求清单"},{"address":"t6q","agent":"codex","cwd":"/Users/csb/Desktop/musey-herdr-theme","name":"queue","parent":"t6d","state":"live","status":"working","turn":0,"where":"本机 / 1 · 列出全部需求清单"},{"address":"t6r","agent":"codex","cwd":"/Users/csb/Desktop/musey-herdr-theme","name":"modmgr","parent":"t6d","state":"live","status":"done","turn":1,"where":"本机 / 1 · 列出全部需求清单"},{"address":"t6s","agent":"codex","cwd":"/Users/csb/Desktop/musey-herdr-theme","name":"workitems","parent":"t6d","state":"live","status":"working","turn":0,"where":"本机 / 1 · 列出全部需求清单"},{"address":"t71","agent":"bash","cwd":"/Users/csb/Desktop/musey-herdr-theme","name":"dispatch5","parent":"t6d","state":"live","turn":0,"where":"本机 / 1 · 列出全部需求清单"}]}
+=== templates
+{"templates":[{"command":"codex --no-daemon","description":"把活儿派给全新的子智能体，并把学到的东西记进带日期的 wiki，下次会话直接接上。","name":"chief-of-staff"},{"command":"codex --no-daemon","description":"从某个基准点（commit、分支、tag 或 merge-base）开始，沿两条轴审查改动：规范（代码是否遵守本仓库写明的规范？）和需求（改动是否真的满足最初的 issue/spec？）。两条线并行跑子智能体，最后并排汇报。适合审查分支、PR、进行中的改动，或用户说\"从 X 开始 review\"时。","name":"code-review"},{"command":"codex --no-daemon","description":"设计深模块的共同词汇。适合用户想设计或改进某个模块的接口、找深化的机会、决定接缝放哪、让代码更好测或更好被 AI 理解时。","name":"codebase-design"},{"command":"codex --no-daemon","description":"疑难 bug 和性能退化的诊断闭环。适合用户说\"诊断\"\"查一下这个\"，或反馈报错、异常、失败、变慢时。","name":"diagnosing-bugs"},{"command":"codex --no-daemon","description":"建立并打磨项目的领域模型。适合讨论代码库术语、编写或修改 GLOSSARY.md、记录或修改 ADR 时。","name":"domain-modeling"},{"command":"codex --no-daemon","description":"一边不留情面地追问，一边把方案磨清楚；过程中顺手产出 ADR 和术语表。","name":"grill-with-docs"},{"command":"codex --no-daemon","description":"对计划、决策或想法穷追不舍地追问。适合用户想给自己的思路做压力测试，或用了任何\"grill\"触发词时。","name":"grilling"},{"command":"codex --no-daemon","description":"把当前对话压缩成一份交接文档，让另一个智能体接手继续。","name":"handoff"},{"command":"codex --no-daemon","description":"按 spec 或一组 ticket 把活儿实现出来。","name":"implement"},{"command":"codex --no-daemon","description":"把 /to-spec 和 /to-tickets 的产出真正写成代码。","name":"implement-spec"},{"command":"codex --no-daemon","description":"扫描代码库找深化的机会，出一份可视化的 HTML 报告，然后对你挑中的那一个穷追不舍。","name":"improve-codebase-architecture"},{"command":"codex --no-daemon","description":"把测试文件里的 `as` 类型断言迁移到 @total-typescript/shoehorn。适合用户提到 shoehorn、想在测试里替换 `as`，或需要部分测试数据时。","name":"migrate-to-shoehorn"},{"command":"codex --no-daemon","description":"库文档站的目标状态：快速上手、Learn、Guides 与 Reference，一个事实只放一处，概念按学习图顺序讲，每个示例都对着源码校验，每个导出都被覆盖，交叉链接严谨，迁移过的 URL 都有重定向。适合写、重构或审查文档站，判断一段文档该放哪，或加一道让文档始终对得上代码的检查时。","name":"perfect-docs"},{"command":"codex --no-daemon","description":"写 PR 描述时用。","name":"pr"},{"command":"codex --no-daemon","description":"做一次性的原型来回答一个设计问题。适合用户想验证某个状态模型或逻辑是否靠谱，或想看 UI 长什么样时。","name":"prototype"},{"command":"codex --no-daemon","description":"对着一手可信资料查清楚一个问题，把结论写成仓库里的 Markdown。适合让 agent 去查资料、收集文档或 API 事实时。","name":"research"},{"command":"codex --no-daemon","description":"给一次编码会话做复盘。","name":"retro"},{"command":"codex --no-daemon","description":"生成练习目录结构：章节、题目、答案和讲解，且能通过 lint。适合用户要搭练习脚手架、创建练习桩或新建课程章节时。","name":"scaffold-exercises"},{"command":"codex --no-daemon","description":"给仓库配置工程类技能：议题追踪器、分诊标签词表、领域文档布局。在第一次用其它工程技能之前跑一次。","name":"setup-matt-pocock-skills"},{"command":"codex --no-daemon","description":"在当前仓库配置 Husky pre-commit 钩子，配上 lint-staged（Prettier）、类型检查和测试。适合用户要加 pre-commit 钩子、装 Husky、配 lint-staged，或在提交时跑格式化/类型检查/测试时。","name":"setup-pre-commit"},{"command":"codex --no-daemon","description":"给仓库一次性配好工程流程的落点：议题追踪器怎么用、分诊标签叫什么、领域文档（术语表/ADR）放哪。第一次用其它工程类角色之前跑一次。适合新仓库接入，或要换掉现有流程约定时。","name":"setup-project-workflow"},{"command":"codex --no-daemon","description":"把 dependency-cruiser 接进 TypeScript 仓库，让每个包都是深模块：实现藏在子目录里，只能通过入口文件访问。由用户触发。","name":"setup-ts-deep-modules"},{"command":"codex --no-daemon","description":"设计软件工厂的共同语言：它跑哪些任务、接哪些服务。","name":"software-factory"},{"command":"codex --no-daemon","description":"测试驱动开发。适合用户想先写测试再实现、提到\"红-绿-重构\"，或想补集成测试时。","name":"tdd"},{"command":"codex --no-daemon","description":"在当前工作区里教会用户一项新技能或新概念。","name":"teach"},{"command":"codex --no-daemon","description":"把一个你自己答不了的决定，变成一份给别人填的问卷。","name":"to-questionnaire"},{"command":"codex --no-daemon","description":"把当前对话整理成 spec 并发到项目的议题追踪器：不追问，只综合已经聊过的东西。","name":"to-spec"},{"command":"codex --no-daemon","description":"把计划、spec 或当前对话拆成一组曳光弹式 ticket，每个都声明自己的阻塞边，并发布到配置的追踪器（本地每个 ticket 一个文件把边写成文字，真实追踪器上则用原生阻塞链接）。","name":"to-tickets"},{"command":"codex --no-daemon","description":"让议题和外部 PR 在分诊角色状态机里流动，做分类和验证，必要时追问，最后写出智能体可直接执行的简报。","name":"triage"},{"command":"codex --no-daemon","description":"把一件大活儿（一个会话装不下的那种）规划成一张由决策 ticket 组成的共享地图，放到议题追踪器上，然后一个一个解决，直到去往目标的路径清晰。","name":"wayfinder"},{"command":"codex --no-daemon","description":"生成一个交互式 bash 向导，把人才能做的步骤一步步走过去。适合开通基础设施、配置凭据或 CI 密钥、走过不熟的三方后台、或者做一次性迁移切换时。别用在 agent 自己就能做的步骤上。","name":"wizard"},{"command":"codex --no-daemon","description":"写作的\"利用\"阶段：把素材组装成一条节拍线，每一拍依赖的概念先落到位。","name":"writing-beats"},{"command":"codex --no-daemon","description":"写给 agent 看的文档。适合创建或修改 skill，或者改 AGENTS.md、CLAUDE.md 时。","name":"writing-for-agents"},{"command":"codex --no-daemon","description":"写作的\"探索\"阶段：挖素材碎片，先不成结构。","name":"writing-fragments"},{"command":"codex --no-daemon","description":"写作的\"利用\"阶段：把素材一段一段塑形成文章。","name":"writing-shape"}]}
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk read AGENTS.local.md; echo "=== 终端手册 head"; rtk read docs/终端手册.md --head-lines 60; echo "=== wc"; rtk wc -l docs/终端手册.md' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+# 这台机器的常驻约定
+
+Herdr 每次启动会重写同目录的 `AGENTS.md`，但不会碰这个文件。这里写 Musey 对本机的长期约定，
+在 Herdr 里跑的 agent 都应该遵守。
+
+## 机器
+
+- Apple Silicon / **8 GB 内存** / arm64 / macOS 26.2。内存是硬约束，**任何情况下不要让本机卡顿**。
+- 重活（编译、构建、全量测试）**发到 Musey 的测试服务器**跑，不要在这台 Mac 上跑。
+- **一次只开一个 agent、一个 worktree**。需要并行时先确认内存，worktree 总量控制在 4 个以内。
+- 容器档位：2 CPU / 2 GB 内存 / 1 GB swap。不要用 Docker Desktop 的默认档。
+
+## 网络
+
+- 代理统一走 Clash Verge `127.0.0.1:7897`（`ALL_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY` / `PI_PROXY`）。
+- GitHub 偶发 TLS 中断（`EOF`、`SSL_ERROR_SYSCALL`）：先重试；连续失败就绕过代理
+  `env -u ALL_PROXY -u HTTPS_PROXY -u HTTP_PROXY -u all_proxy -u https_proxy -u http_proxy <命令>`，
+  Git 还可以试 `git -c http.version=HTTP/1.1`。
+- Node 24 默认不读代理变量，需要 `--use-env-proxy` 或 `NODE_USE_ENV_PROXY=1`。
+
+## 工具链
+
+- Codex 走 Magpie 网关，模型 `minimax-code/MiniMax-M3.1-Flash`；配置文件 `~/.codex/config.toml`。
+- Hindsight 记忆插件已装（`hindsight` MCP）。跨会话要查"上次为什么这么定"，搜记忆页而不是猜。
+- Herdr 自带角色模板在 `~/.config/herdr-core/templates/`；`hc templates` 可列。
+
+## 干活的规矩
+
+- 回复用简体中文：结论先行、简练直白、专业务实、少表情符号、不要 AI 味。
+- 不要编造 API、版本号、平台行为。不确定就查证（官方文档、源码、本机实读）。
+- **不要自动 `git commit` / `push` / 部署**，除非 Musey 明确要求。
+- 改代码走手术式修改：只动与任务直接相关的部分，不顺手重构、不删无关代码。
+- 动代码前先想清楚范围：调用方、测试、fixture、配置、导出，以及会破坏谁的什么数据。
+
+## 汇报
+
+- 被卡住、需要人拍板、或跑完了，都要主动用 `hc send $HC_TERMINAL_ID "<结论>"` 汇报，别静默停住。
+- 汇报格式：结论先行，3–6 行，不贴大段日志，路径给全。
+=== 终端手册 head
+# 终端手册
+
+写给终端党：怎么用 Herdr 工作台把活派出去、把结果收回来。
+全文只讲命令行，界面那套中文面板不在这里重复。
+
+三个东西先分清楚：
+
+- **模板**（`~/.config/herdr-core/templates/`）：一个独立 agent 的第一条消息。不占你的上下文，做完即止。
+- **技能**（`~/.codex/skills/`）：14 个常驻 skill，随叫随到，读完会改变后续行为。
+- **插件**：ponytail 管行为风格（当前 ultra 档），不改变角色本身。
+
+---
+
+## 一、五分钟上手
+
+从零到收回一个结果，一串命令。
+
+```bash
+# 0. 环境自检：三个命令都得在
+which hc codex herdr-app
+
+# 1. 进项目
+cd ~/work/myrepo
+
+# 2. 起一个角色 agent（后台跑，不占住当前终端）
+#    --name 只能是小写字母、数字、- 和 _，最长 32 字符
+hc run --bg --name feat-login --cwd ~/work/myrepo implement "给登录页加手机号验证码登录，测试先行，完成后提交到当前分支"
+
+# 3. 看它在不在
+hc ls --table
+
+# 4. 等它干完（不要 sleep，用 wait）
+hc wait feat-login
+
+# 5. 读结果
+hc read feat-login --lines 100
+
+# 6. 看它到底改了什么
+git -C ~/work/myrepo log --oneline -5
+git -C ~/work/myrepo diff main...HEAD --stat
+
+# 7. 收尾：先结束进程，再删记录
+hc kill feat-login
+hc rm feat-login
+```
+
+`hc run --bg` 的返回值是一个终端地址（形如 `t7`）。加上 `--name` 之后，
+后面所有命令都能用名字直接操作它，不用记地址。
+
+---
+
+## 二、日常循环
+
+### 1. 开项目
+
+```bash
+cd ~/work/myrepo
+git status                      # 干净了再往下走
+git pull --ff-only
+```
+=== wc
+451
+
+Now I understand the environment. Let me check `hc get --help`, `hc read --help`, `hc wait --help`, `hc send --help`, `hc rm`, and how `hc ls --json` gives template info. Problem: `hc ls --json` doesn't include template name. It gives "agent", "cwd", "name", "state", "status", "turn", "where". To track template name, we can use `--label` when running, e.g. `--label musey=<template> --label project=<repo>`.
+
+Let me check `hc get` json output for labels.
+
+Also check `hc read <name> --lines N` and `hc wait --output`.
+
+Let's check.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'hc get --help 2>&1|head -20; echo "=== get t6f"; hc get t6f --json 2>&1|head -20; echo "=== read"; hc read --help 2>&1|head -20; echo "=== wait"; hc wait --help 2>&1|head -25; echo "=== send"; hc send --help 2>&1|head -15; echo "=== rm/kill"; hc rm --help 2>&1|head -12; hc kill --help 2>&1|head -12' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+Show one terminal
+
+Usage: hc get [OPTIONS] [TERMINAL]
+
+Arguments:
+  [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+=== get t6f
+{"address":"t6f","argv":["codex","--no-daemon","读 /tmp/task-i18n.md，按里面说的做完。完成后用 hc send t6d 回报。"],"cols":103,"created_ms":1796800323991,"cwd":"/Users/csb/Desktop/musey-herdr-theme-wt-i18n","die_with_parent":true,"exit_code":null,"finished_ms":null,"foreground":{"argv":["codex","--no-daemon","读 /tmp/task-i18n.md，按里面说的做完。完成后用 hc send t6d 回报。"],"cwd":"/Users/csb/Desktop/musey-herdr-theme-wt-i18n","name":"codex","pid":66206},"identity":"ghostty 1.3.2-dev","keep":true,"labels":{"herdr.seen":"1","herdr.space":"sp6a4e943cfff8c417660a55834cf5c531","herdr.tab":"tbca7d4311621fe4d23adb7991a6bc176f","where":"本机 / i18n"},"name":"i18n","notify":true,"parent":"t6d","pid":66206,"reason":null,"reported":true,"rm":false,"rows":41,"screen":"exact","signal":null,"state":"live","status":{"app":"codex","state":"idle"},"status_ms":1796803869911,"template":null,"title":"完成国际化并发送结果 | musey-herdr-theme-wt-...","turn":1}
+=== read
+Print a terminal's screen and history
+
+Usage: hc read [OPTIONS] [TERMINAL]
+
+Arguments:
+  [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
+
+Options:
+      --json           JSON output even in a terminal
+      --lines <LINES>  Lines of history above the screen [default: 0]
+  -h, --help           Print help
+=== wait
+Wait for your children (--children any) or one terminal; a message to you also ends it
+
+Usage: hc wait [OPTIONS] [TERMINAL]
+
+Arguments:
+  [TERMINAL]
+          The terminal; with `children`, whose children (default: the caller)
+
+Options:
+      --children <CHILDREN>
+          Wait on children instead: all = until none is working, any = next news or a message to you.
+          
+          `all`: until none of the children is working (one that hasn't reported yet counts as working). `any`: the parent's unseen news (a turn ended, it blocked, it hit an error, it exited), else the next child to stop working; for the parent itself, also a message typed into it while it worked (reason `message`). A child with a sent launch task counts as working until its turn advances past delivery, or it reports done, blocked, error, or exits. Startup idle does not complete that task in either mode. Without a launch task, idle still counts as stopped.
+          
+          [possible values: any, all]
+
+      --json
+          JSON output even in a terminal
+
+      --output <OUTPUT>
+          For programs, not agents: end when output printed after the wait started contains this text (plain text, escape sequences stripped). Blocked, error or exit end it too
+
+      --timeout <TIMEOUT>
+          Seconds before it checks in (default: config `wait_timeout`, else 180)
+
+=== send
+Paste text into a terminal and press Enter (waits for a person's unfinished draft)
+
+Usage: hc send [OPTIONS] <TERMINAL> <TEXT>
+
+Arguments:
+  <TERMINAL>  The terminal: `t7`, a name, or `machine/t7`
+  <TEXT>      Pasted, then submitted with Enter
+
+Options:
+      --force              Type even if the program is blocked (it may answer its dialog)
+      --json               JSON output even in a terminal
+      --if <STATUS>        Only type if the status is exactly this [possible values: idle, working]
+      --wait               Then wait for the turn this send started
+      --timeout <TIMEOUT>  With wait: seconds before it checks in (default: config, else 180)
+  -h, --help               Print help
+=== rm/kill
+Remove a finished terminal
+
+Usage: hc rm [OPTIONS] [TERMINAL]
+
+Arguments:
+  [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+End a terminal's program (hangup, then escalate)
+
+Usage: hc kill [OPTIONS] [TERMINAL]
+
+Arguments:
+  [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'hc machine ls 2>&1|head -10; echo "=== ls --all json sample"; hc ls --all --json 2>&1 | head -c 2000; echo; echo "=== which jq"; which jq python3' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+{"machines":[]}
+=== ls --all json sample
+{"hidden_finished":0,"terminals":[{"address":"t4y","agent":"zsh","cwd":"/Users/csb","exit_code":1,"reason":"killed","state":"finished","turn":14,"where":"MuseLoop / 1"},{"address":"t59","agent":"zsh","cwd":"/Users/csb/Desktop/MuseLoop","exit_code":1,"reason":"killed","state":"finished","turn":5,"where":"MuseLoop / ops"},{"address":"t5c","agent":"zsh","cwd":"/Users/csb","exit_code":1,"reason":"killed","state":"finished","turn":13,"where":"本机 / 1 · Shell"},{"address":"t5d","agent":"zsh","cwd":"/Users/csb","exit_code":1,"reason":"killed","state":"finished","turn":2,"where":"~ / 1"},{"address":"t5f","agent":"zsh","cwd":"/Users/csb","exit_code":1,"reason":"killed","state":"finished","turn":4,"where":"~ / 修复迁移至 movo 的智能体"},{"address":"t5p","agent":"zsh","cwd":"/tmp/orch-demo-75179","exit_code":1,"reason":"killed","state":"finished","turn":1,"where":"~ / orch 主管"},{"address":"t5s","agent":"sh","cwd":"/tmp/orch-demo2-79492","name":"orch","reason":"killed","signal":1,"state":"finished","template":"supervisor","turn":1},{"address":"t5t","agent":"zsh","cwd":"/Users/csb","exit_code":1,"reason":"killed","state":"finished","turn":1,"where":"~ / watch 主管"},{"address":"t5w","agent":"zsh","cwd":"/Users/csb","exit_code":1,"reason":"killed","state":"finished","turn":0,"where":"~ / 2"},{"address":"t60","agent":"zsh","cwd":"/Users/csb","exit_code":1,"reason":"killed","state":"finished","turn":0,"where":"~ / orch 汇总"},{"address":"t61","agent":"zsh","cwd":"/tmp/orch-demo3-82672","exit_code":1,"reason":"killed","state":"finished","turn":0,"where":"~ / review.patch"},{"address":"t63","agent":"zsh","cwd":"/Users/csb","exit_code":1,"reason":"killed","state":"finished","turn":0,"where":"~ / 列出已安装的全部资源"},{"address":"t67","agent":"zsh","cwd":"/Users/csb","exit_code":1,"reason":"killed","state":"finished","turn":0,"where":"~ / 1 · Shell"},{"address":"t68","agent":"zsh","cwd":"/Users/csb","exit_code":1,"reason":"killed","state":"finished","tu
+=== which jq
+/usr/bin/jq
+/opt/homebrew/bin/python3
+
+Good — jq is available at /usr/bin/jq (system tool, macOS). But "零依赖：只用 bash/zsh + 系统自带工具" — jq is macOS system tool (yes, /usr/bin/jq ships with macOS). But relying on jq is a risk. Hmm, macOS ships jq? Yes, macOS Catalina+ includes jq at /usr/bin/jq. Confirmed by `which jq` → /usr/bin/jq.
+
+But being safe: for JSON parsing I could use `hc --json` output and jq. Given jq is system-provided on macOS, it's acceptable ("系统自带工具"). But to be resilient I could write a fallback using python3? python3 is /opt/homebrew (homebrew, not system). Better: use jq, and check for jq in doctor. Actually the requirement "三个命令都不许因为缺依赖直接崩" — doctor should report missing jq gracefully.
+
+Hmm, alternative: avoid JSON entirely by using `hc ls --table` / plain text output. But parsing text is more fragile. `hc templates` default output is JSON too (when piped). `hc ls --table` prints a table.
+
+Let me decide: use jq for JSON parsing, but guard: if jq missing, fall back to plain text output? That adds complexity. Simpler: doctor checks jq and reports; core commands that need jq error clearly "jq required". Hmm, but "三个命令都不许因为缺依赖直接崩" — doctor/templates/help must not crash. `templates` needs template list — I can read templates directly from ~/.config/herdr-core/templates/*.md frontmatter with sed/awk instead of jq! That avoids jq for templates. Description is one line in frontmatter. But descriptions are long Chinese — one line, fine.
+
+But wait — the script cannot contain Chinese literals, but output can contain Chinese read from files. Fine.
+
+Grouping for templates: need "分组". Where to get groups? Maybe repo has a manifest? Let me check tools/ dir — there's a `tools/` with `is_prose, load, edited_copy, is_junk, main, walk_js`. And mods/hc-templates has KNOWN, parseTemplate, field, Templates, templatesDir, load, save. Let me look at those — maybe there's a template manifest with groups.
+
+Also check repo `templates/` for grouping hints (e.g., a README or manifest).
+
+Let me look.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "rtk ls -R mods/hc-templates tools | head -40; echo \"=== manifest search\"; grep -rl \"group\\|category\\|分组\" --include=*.json --include=*.md --include=*.ts --include=*.js . 2>/dev/null | grep -v node_modules | head -20" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+icons/
+acceptance/
+dispatch/
+gpui-kit.d.ts
+jsconfig.json
+main.js
+mark.svg
+mod.json
+model.js
+store.js
+back.svg
+close.svg
+copy.svg
+edit.svg
+link.svg
+play.svg
+plus.svg
+reload.svg
+trash.svg
+apply.py
+clean.py
+extract.py
+patch_tabs.py
+apply.cpython-314.pyc
+clean.cpython-314.pyc
+extract.cpython-314.pyc
+_lib.sh
+check-i18n.sh
+check-mods.sh
+check-repo.sh
+check-skills.sh
+check-templates.sh
+run-all.sh
+dispatch.sh
+manifest-rest.txt
+manifest.txt
+... (7 filtered)
+[+7 hidden: rtk recall b5a074ac032d059a]
+=== manifest search
+zsh:1: no matches found: --include=*.json
+
+Let me check tools/manifest.txt and check-templates.sh — maybe there's a grouping.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk read tools/manifest.txt; echo "=== manifest-rest"; rtk read tools/manifest-rest.txt; echo "=== check-templates"; rtk read tools/check-templates.sh' in /Users/csb/Desktop/musey-herdr-theme
+ exited 1 in 0ms:
+cat: tools/manifest.txt: No such file or directory (os error 2)
+=== manifest-rest
+cat: tools/manifest-rest.txt: No such file or directory (os error 2)
+=== check-templates
+cat: tools/check-templates.sh: No such file or directory (os error 2)
+
+Those were from the rtk-filtered listing confusion? Actually the listing showed tools/ contents: acceptance/, dispatch/, gpui-kit.d.ts, jsconfig.json, main.js, mark.svg, mod.json, model.js, store.js, back.svg, close.svg, copy.svg, edit.svg, link.svg, play.svg, plus.svg, reload.svg, trash.svg, apply.py, clean.py, extract.py, patch_tabs.py, apply.cpython-314.pyc, clean.cpython-314.pyc, extract.cpython-314.pyc, _lib.sh, check-i18n.sh, check-mods.sh, check-repo.sh, check-skills.sh, check-templates.sh, run-all.sh, dispatch.sh, manifest-rest.txt, manifest.txt — that's mixed output of multiple dirs (mods/hc-templates/ + tools/). Hmm but the -R listing. Actually the output was truncated/filtered by rtk. The manifest files may be in mods/hc-templates/. Let me look properly.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk ls -la mods/hc-templates/ tools/' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+755  icons/
+755  __pycache__/
+755  acceptance/
+755  dispatch/
+644  gpui-kit.d.ts  810.6K
+644  jsconfig.json  1.4K
+644  main.js  25.3K
+644  mark.svg  364B
+644  mod.json  42B
+644  model.js  5.3K
+644  store.js  4.7K
+644  apply.py  5.0K
+644  clean.py  1.9K
+644  extract.py  2.4K
+644  patch_tabs.py  2.5K
+... (2 filtered)
+[+2 hidden: rtk recall e9ee09b946fe9859]
+
+rtk is filtering output. Let me use plain `ls` with a flag to disable rtk? The rtk skill rewrites commands. Let me just use `command ls` or `find`. Actually the tool hook rewrites `ls` → rtk. Let me use `find` instead.
+
+Actually, mods/hc-templates has main.js/model.js/store.js — those are mod files. The "KNOWN, parseTemplate, field, Templates, templatesDir, load, save" in the codebase map refers to mods/hc-templates symbols. Not needed.
+
+Key question: is there a template grouping source? Let me grep for template grouping in repo files (e.g., i18n, or a manifest listing templates with categories).
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'find . -path ./.git -prune -o -type f -print | grep -v node_modules | grep -iE "manifest|index|templ" | head -40' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+./tools/dispatch/manifest.txt
+./tools/dispatch/manifest-rest.txt
+./tools/acceptance/check-templates.sh
+./mods/hc-templates/jsconfig.json
+./mods/hc-templates/mod.json
+./mods/hc-templates/store.js
+./mods/hc-templates/main.js
+./mods/hc-templates/icons/link.svg
+./mods/hc-templates/icons/plus.svg
+./mods/hc-templates/icons/close.svg
+./mods/hc-templates/icons/copy.svg
+./mods/hc-templates/icons/reload.svg
+./mods/hc-templates/icons/back.svg
+./mods/hc-templates/icons/play.svg
+./mods/hc-templates/icons/trash.svg
+./mods/hc-templates/icons/edit.svg
+./mods/hc-templates/mark.svg
+./mods/hc-templates/gpui-kit.d.ts
+./mods/hc-templates/model.js
+./templates/to-tickets.md
+./templates/writing-beats.md
+./templates/implement.md
+./templates/wizard.md
+./templates/domain-modeling.md
+./templates/writing-shape.md
+./templates/pr.md
+./templates/triage.md
+./templates/implement-spec.md
+./templates/grill-with-docs.md
+./templates/scaffold-exercises.md
+./templates/prototype.md
+./templates/retro.md
+./templates/writing-fragments.md
+./templates/diagnosing-bugs.md
+./templates/setup-ts-deep-modules.md
+./templates/to-spec.md
+./templates/tdd.md
+./templates/research.md
+./templates/improve-codebase-architecture.md
+./templates/setup-project-workflow.md
+
+No grouping metadata. So "分组" must be derived by me. Simplest: group templates by a small built-in keyword mapping in the script? That's inventing. Alternative: group by prefix families naturally present in names:
+- setup-* → Setup
+- writing-* → Writing
+- to-* → Spec/Tickets
+- code-review/codebase-design/diagnosing-bugs/... → Engineering
+
+Simplest honest grouping: derive group from name prefix before first "-" (e.g. "setup", "writing", "code", "to", "implement"), with singles grouped as "other". That's a rule, not invented data. Reasonable and lazy.
+
+Hmm, but a "group" by prefix yields groups like "code" (code-review, codebase-design) which is a bit odd but consistent. Alternatively group by the template's purpose categories. I think a prefix-derived grouping is defensible and documented.
+
+Actually maybe better: since descriptions in repo templates are Chinese, I can print the description as the "用途一句话" — but descriptions are long (up to ~150 chars). "用途一句话" — I could print full description; it's the truth. Maybe print description (truncated?). Printing full description is fine and truthful; truncation risks cutting mid-sentence. I'll print the full description line.
+
+But wait: descriptions in ~/.config/herdr-core/templates/ are the installed versions (Chinese). Good — read from installed dir, with fallback to repo templates/ dir.
+
+Now design of the script.
+
+### Core design
+
+`bin/musey` — bash (shebang `#!/usr/bin/env bash`). macOS bash 3.2 — must avoid bash4 features: no associative arrays, no `mapfile`, no `${var^^}`.
+
+Key constraints:
+- No Chinese literals in the script → all Chinese output must come from files. Requirement: "中文提示请写到独立 UTF-8 文件里用 cat 读，或者干脆用英文 + 简洁符号". Simplest: use English + symbols for all script output. The docs/终端手册.md can be Chinese (it's a doc file, written by apply_patch — but wait, apply_patch writes UTF-8 file directly, not through bash, so no bash 3.2 issue). Only the *script* must avoid Chinese literals. Since docs are separate files, fine.
+
+But careful: template descriptions contain Chinese and are printed via `sed`/`cat` — that's fine, they're data, not literals. However, `awk`/`sed` printing UTF-8 in bash 3.2 zh_CN locale: the issue described is that bash 3.2 mangles multibyte in its own string handling, but external commands' output passes through fine. The described bug: bash 3.2 eats a byte of Chinese chars in... hmm, the note says "`，` 的 EF 被吃掉" — that's when bash itself handles the bytes (e.g., in variable expansion with pattern substitution, `${var//.../}`). Reading from file with `cat` and echoing via external `printf`... echo of a variable containing UTF-8 could hit the bug in bash 3.2's echo? To be safe, avoid bash string ops on UTF-8 content: use `sed`/`grep`/`cut` external commands to extract, and print with `printf '%s\n' "$var"`... that's still bash builtin printf with the var. Hmm.
+
+Actually the known bug: bash 3.2's `echo`/`printf` builtin with multibyte in a non-UTF-8 locale can drop bytes. To be safe, I can `LC_ALL=en_US.UTF-8` at script top? Setting locale env doesn't change bash's internal behavior in 3.2 (it's not locale-aware). The classic bash 3.2 bug is in `${var#pattern}`/`${var//x/y}` and in `read` with multibyte? Known issue: bash 3.2 on macOS corrupts multibyte chars in `${var//pattern/repl}` when locale isn't UTF-8. And `printf '%s' "$var"` is generally safe-ish.
+
+Safest: pipe file content directly to output: `sed -n '...' file` outputs directly, no bash variable involved. For lines extracted, `sed` output → pipe to `head`/`cut` → direct stdout. That avoids bash touching the bytes entirely.
+
+So design: for template description, use `sed -n '/^description: /p' file | head -1` and pipe directly, never assign to a variable. But I need to align columns... I could print description on its own indented line instead of same row. Format:
+
+```
+implement          implement-spec / code-review ...
+  description...
+```
+
+Simpler table:
+```
+[engineering] implement
+    Implement per spec ... (Chinese description)
+```
+Let's define output format for `templates`:
+
+```
+TEMPLATES (31)  ~/.config/herdr-core/templates/
+
+-- engineering --
+code-review
+    从某个基准点...
+implement
+    按 spec 或一组 ticket 把活儿实现出来。
+```
+
+Grouping: prefix-based. I'll compute group name from template name prefix before '-' (first token), e.g. "code-review"→"code", "implement-spec"→"implement", "to-spec"→"to", "setup-project-workflow"→"setup", "writing-beats"→"writing", "grill-with-docs"→"grill". And singletons: "research"→"research". That gives ~20 groups of mostly 1. Not great grouping.
+
+Alternative grouping: use a curated keyword→group table. That's inventing a taxonomy but reasonable for "分组" requirement. Hmm, "别加花活" — the requirement says templates 命令要 "列出角色模板：名字 + 用途一句话 + 分组". So grouping is required by the task. A curated mapping is the cleanest human-readable result but adds a table.
+
+Compromise: group by first token, but merge known families:
+- Names starting with "setup-" → "setup"
+- "writing-" → "writing"
+- "to-" → "planning"? Hmm.
+
+Let me instead define groups by a simple rule set embedded as data (name prefix → group):
+
+setup → setup
+writing → writing
+to → deliverable
+implement → build
+code, codebase, diagnosing, diagnosing... hmm.
+
+Honestly the simplest defensible: group by prefix (first hyphen token), sorted alphabetically. Users of this CLI know template names; grouping aids scanning. I'll do prefix groups, and label group as the prefix. For names without hyphen, group = name itself. Then group "code" holds code-review + codebase-design — actually meaningful-ish.
+
+Hmm, let me reconsider: maybe better semantic grouping with a small table of ~6 groups:
+
+build: implement, implement-spec, scaffold-exercises, migrate-to-shoehorn, setup-ts-deep-modules, setup-pre-commit, setup-project-workflow, setup-matt-pocock-skills
+review: code-review, codebase-design, diagnosing-bugs, improve-codebase-architecture, pr, retro, tdd, handoff
+research: research, perfect-docs, domain-modeling
+plan: to-spec, to-tickets, wayfinder, triage, prototype, wizard, grilling, grill-with-docs
+write: writing-beats, writing-fragments, writing-shape, writing-for-agents, teach
+
+That requires maintaining a mapping list — ~40 names, brittle when new templates appear (new ones fall to "other"). It's more "human" output but more code and it drifts.
+
+Given ultra ponytail: pick prefix-based auto grouping (no drift, no table). I'll go with prefix rule, and note it. Actually wait — the description says "分组" without specifying; prefix grouping is fine.
+
+Hmm, but a nicer cheap alternative: group by the frontmatter's... nothing else. OK prefix.
+
+Let me now think about each subcommand.
+
+**Global options**: `--cwd <dir>`, `--json`, `--yes`. Parse before/after subcommand? Simplest: scan args anywhere for --cwd/--json/--yes, remove them, then subcommand = first remaining.
+
+**doctor**: check:
+- `hc` on PATH → version (`hc --version`)
+- `herdr-app` on PATH
+- `codex` on PATH
+- `git` on PATH
+- `hc server status`? maybe `hc ls` works
+- templates count: ls ~/.config/herdr-core/templates/*.md | wc -l
+- skills count: ls ~/.codex/skills/*/SKILL.md | wc -l
+- residual remote spaces: `hc machine ls` → machines count; "残留远程空间" = leftover remote machines/spaces. hc machine ls shows remote machines. Also "空间" maybe refers to herdr spaces (labels "herdr.space"). Hmm "残留远程空间" — likely remote machines registered but offline. I'll check `hc machine ls --json` and report count and state.
+
+Let me check `hc machine ls --json` output when empty: {"machines":[]}. For a remote machine entry, fields unknown. I'll handle generically: count and list names.
+
+Conclusion line: e.g. "RESULT: OK" if all core present, else "RESULT: FAIL" with what's missing. Exit code: doctor should exit 0 if all good? "doctor 检查环境并给结论". If missing deps → exit 1? The acceptance only requires it not crash. I'll exit 0 when OK, 1 when a required tool is missing (clear error). Hmm, but acceptance runs doctor in a healthy env → 0.
+
+**templates**: list from installed dir (~/.config/herdr-core/templates) with fallback to repo `templates/`. Print count + grouped.
+
+**new <名字>**: create worktree at ~/Desktop/<repo>-wt-<名字>, branch feat/<名字>. Repo name = basename of git repo root (from `git rev-parse --show-toplevel`). If worktree exists → reuse (print path). If branch exists already? `git worktree add <path> -b <branch>` fails if branch exists. Handle: if branch exists, use `git worktree add <path> <branch>`. That's the "已存在则复用" semantic.
+
+Note repo dir is /Users/csb/Desktop/musey-herdr-theme → worktree path ~/Desktop/musey-herdr-theme-wt-<name>. Matches existing convention (musey-herdr-theme-wt-i18n). Good.
+
+**run <模板名> <任务>**: run agent in cwd (or --cwd). Auto unique name: e.g. `<template>-<timestamp>` sanitized to a-z0-9-_ and ≤32 chars. Use `hc run --bg --name <name> --cwd <dir> --label musey=1 --label project=<repo> <template> "<task>"`. Print address. Wait: does `hc run --label` work with template? Yes, --label is a run option.
+
+Careful with `hc run <template> "task"`: the template lookup is by name from herdr-core templates dir. Good.
+
+Name uniqueness: check `hc ls --json` for existing names; add random suffix. Timestamp-based is fine: e.g. `impl-251209-1432` plus check for collision and append -2.
+
+The task text may contain Chinese → passing as argv to hc is fine (no bash var mangling if I pass "$2" directly — quoted expansion passes bytes through; bash doesn't reinterpret bytes in expansion). Risk is low; but the known bash 3.2 bug is specifically about `${var//pattern/repl}` etc. Quoted "$@" is fine.
+
+But careful: `hc run ... <template> "$task"` — the task string is passed through bash variable expansion, unmodified. OK.
+
+Also the multi-word task: `musey run implement "做 X"` — take rest of args as task: task="${*:2}".
+
+**ls**: list agents of this project. Filter by label musey=1 (agents started by musey). `hc ls --json` doesn't include labels though — the `ls` output had "where" label but not full labels. `hc get <name> --json` includes labels. So `musey ls` could iterate over `hc ls --json` terminals and `hc get` each — that's N calls. Alternative: use `hc ls --label musey=1 --json` to filter server-side (option exists: --label). Then for template info, use `hc get` per terminal to read labels (we set label musey.template=<template>). Terminals started outside musey won't have the label → excluded, fine, but "列出所有本项目的 agent" — musey-managed ones. I'll label with `musey=1` and `musey.template=<name>` and `musey.project=<repo>`.
+
+Wait, does --label filter require exact match on label key=value? Yes. `hc ls --label musey=1 --json`.
+
+But also: is label key allowed to contain dots? `herdr.seen`, `herdr.space` exist, so dots are fine. I'll use `musey=1`, `musey_template=<template>`, `musey_project=<repo>` to be safe with shell/label parsing. Use underscores.
+
+Then for each terminal in ls output, need template + cwd + status + name. `hc ls --json` gives name, cwd, state, status, agent, address, but not template. `template` field appears in `hc ls --all --json` for some entries ("template":"supervisor"). Interesting — `hc get` had "template":null. For ls output earlier, live terminals didn't include "template" key but the --all output did for t5s. So `hc ls --json` may include "template" when set. Let me verify by running an agent? That costs an agent run. Alternatively use labels which I control. I'll use labels and read them via `hc get`.
+
+To keep it cheap: `musey ls` calls `hc ls --label musey=1 --json`, then for each terminal calls `hc get <addr> --json | jq` to get labels.musey_template. That's a few calls, fine.
+
+Simpler: I can set the terminal's `name` to include template? e.g. name = "musey-<template>-<ts>". Then `musey ls` can show name and derive template from name prefix. Hmm hacky but zero extra calls. But labels are cleaner. jq dependency... Let me decide on jq: /usr/bin/jq exists on macOS (system tool). "只用 bash/zsh + 系统自带工具" — jq counts as macOS system tool (it is preinstalled since Catalina). I'll use jq but with a guard: if jq missing, error message "jq required (macOS ships it at /usr/bin/jq)". doctor checks jq presence too. That's acceptable and honest.
+
+Alternatively write minimal JSON extraction with grep/sed — brittle. Use jq.
+
+**watch <名字>**: loop `hc read <name> --lines 200` and refresh. Ctrl-C to stop. Use clear screen? Just print with timestamp each loop, sleep 2. Implementation: while true; do clear; hc read; sleep 2; done. Add `--lines` option? Keep simple.
+
+**wait <名字>**: `hc wait <name>` then print last 40 lines via `hc read <name> --lines 40`.
+
+**send <名字> <消息>**: `hc send <name> "<msg>"`.
+
+**stop <名字>**: `hc kill <name>`; **rm <名字>**: `hc rm <name>`.
+
+**results <名字>**: print the RESULT line from the agent's last reply. So `hc read <name> --lines N` output, grep for "RESULT" line, print last one. The dispatch protocol probably specifies a RESULT format. Let me check docs/调度协议.md for the RESULT line format.
+
+Let me check the dispatch protocol doc and tools/dispatch.sh for conventions (the .dispatch/ dir).
+
+Let me read docs/调度协议.md quickly for RESULT format.
+
+**--json**: machine-readable output for each command. Implement: for doctor/templates/ls/results, output JSON. I'll implement json for doctor, templates, ls, results (the data-ish ones). For run/wait etc., print JSON with address/name.
+
+Now, let me check the dispatch protocol for RESULT line convention.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk grep -n "RESULT" -r docs/ .dispatch/ tools/ 2>/dev/null | head -30' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+63 matches in 9 files:
+
+.dispatch/ci.log:48:...ur reply must be exactly: RESULT: DONE, or RESULT: BLOCKED followed by one short...
+.dispatch/ci.log:2550:RESULT: DONE
+.dispatch/ci.log:2567:RESULT: DONE
+.dispatch/eco.log:52:...ur reply must be exactly: RESULT: DONE, or RESULT: BLOCKED followed by one short...
+.dispatch/manual.log:54:...ur reply must be exactly: RESULT: DONE, or RESULT: BLOCKED followed by one short...
+.dispatch/manual.log:2745:RESULT: DONE
+.dispatch/manual.log:2768:RESULT: DONE
+.dispatch/museycli.log:53:musey results <名字>      # 打印该 agent 最后一条回复里的 RESULT 行...
+.dispatch/museycli.log:69:...ur reply must be exactly: RESULT: DONE, or RESULT: BLOCKED followed by one short...
+.dispatch/museycli.log:767:`musey results <名字>`: print the RESULT line from the agent's last reply. Need to...
+.dispatch/museycli.log:771:Also: how do we find "RESULT" line? The agents presumably end with a "RESULT:" l...
+.dispatch/museycli.log:773:Let me check docs/终端手册.md and the .dispatch dir, and grep RESULT.
+.dispatch/museycli.log:817:...in/zsh -lc 'rtk grep -rn "RESULT" --include="*.md" --include="*.sh" --include="*...
+.dispatch/museycli.log:819:...ur reply must be exactly: RESULT: DONE, or RESULT: BLOCKED followed by one short...
+.dispatch/museycli.log:820:...dispatch/dispatch.sh:28:  result=$(grep -o 'RESULT: [A-Z]*' "$log" 2>/dev/null |...
+.dispatch/museycli.log:821:./tools/dispatch/dispatch.sh:29:  [ -z "$result" ] && result="RESULT: NOPLAN"
+.dispatch/museycli.log:852:...ng similar (dispatch with RESULT parsing). Let me look at it — it's in the forbi...
+.dispatch/museycli.log:854:Note the "RESULT: DONE" convention comes from dispatch.sh which appends that ins...
+.dispatch/museycli.log:887:...ur reply must be exactly: RESULT: DONE, or RESULT: BLOCKED followed by one short...
+.dispatch/museycli.log:891:result=$(grep -o 'RESULT: [A-Z]*' "$log" 2>/dev/null | tail -1)
+.dispatch/museycli.log:892:[ -z "$result" ] && result="RESULT: NOPLAN"
+.dispatch/museycli.log:1193:...task>"` — plus append the RESULT instruction? The `musey results` command needs ...
+.dispatch/museycli.log:1195:....sh does and makes `musey results` work. I think it's right and matches the proj...
+.dispatch/museycli.log:1197:...` generic, maybe make the RESULT instruction always appended (consistent with di...
+.dispatch/museycli.log:1223:**`musey results <名字>`:** read output, grep for last "RESULT: ..." line. Use `hc...
+.dispatch/museycli.log:1283:...t's full reply. So `musey results` can grep the last "RESULT: ..." from `hc read...
+.dispatch/museycli.log:1333:...hc read --json` shape for results extraction. For `musey results`, I'll use `hc ...
+.dispatch/museycli.log:1554:results <name>      print the RESULT line of an agent's last reply
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk find .dispatch -type f | head -20; echo "=== dispatch.sh"; sed -n 1,80p tools/dispatch.sh' in /Users/csb/Desktop/musey-herdr-theme
+ exited 1 in 0ms:
+ci.log
+eco.log
+manual.log
+museycli.log
+readme.log
+recon.log
+summary.txt
+rest/museycli.log
+rest/reviewtodo.log
+rest/summary.txt
+=== dispatch.sh
+sed: tools/dispatch.sh: No such file or directory
+
+Interesting — there's a `.dispatch/museycli.log` which appears to be a previous session's log of this very task (maybe an earlier attempt by another agent). It may contain useful prior work (e.g., a drafted bin/musey). Let me look at it — it's a log of a previous agent run on this same task. Could be helpful, but it's someone else's work. Let me check the dispatch.sh referenced: tools/dispatch/dispatch.sh.
+
+Let me read dispatch.sh for conventions (RESULT parsing, how agents are started).
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk find tools -type f -name "*.sh" | head; echo "=== dispatch/dispatch.sh"; cat tools/dispatch/dispatch.sh 2>/dev/null | head -80' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+8F 2D:
+
+acceptance/ _lib.sh check-i18n.sh check-mods.sh check-repo.sh check-skills.sh check-templates.sh run-all.sh
+dispatch/ dispatch.sh
+... (1 filtered)
+[+1 hidden: rtk recall 9074cb533d87cb03]
+=== dispatch/dispatch.sh
+#!/usr/bin/env bash
+# 批量派工器：并行起 codex exec，输出各自日志，跑完自动汇总。
+# 用法： tools/dispatch/dispatch.sh <manifest> [每批并发数] [日志目录名]
+# manifest 每行：<名字>|<任务文件路径>[|<工作目录>]
+#
+# 注意：macOS 自带 bash 3.2 在 zh_CN.UTF-8 下会吞掉脚本里中文字符的一个字节，
+# 导致 codex 报 invalid UTF-8。所以这里所有 shell 字面量只用 ASCII，
+# 中文指令一律走 stdin 管道交给 codex 自己读文件。
+set -o pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+MANIFEST="${1:?用法: dispatch.sh <manifest> [并发数]}"
+PAR="${2:-4}"
+OUT="$ROOT/.dispatch/${3:-run}"
+mkdir -p "$OUT"
+: > "$OUT/summary.txt"
+
+run_one() {
+  name="$1"; task="$2"; dir="$3"
+  log="$OUT/$name.log"
+  start=$(date +%s)
+  if [ ! -d "$dir" ]; then
+    printf '%-12s BAD  目录不存在 %s\n' "$name" "$dir" >> "$OUT/summary.txt"; return 0
+  fi
+  ( cd "$dir" && { cat "$task"; printf '\n\n[extra] Do not run git add or git commit. When finished, the last line of your reply must be exactly: RESULT: DONE, or RESULT: BLOCKED followed by one short line explaining why.\n'; } \
+      | codex exec --dangerously-bypass-hook-trust - > "$log" 2>&1 )
+  rc=$?
+  end=$(date +%s)
+  result=$(grep -o 'RESULT: [A-Z]*' "$log" 2>/dev/null | tail -1)
+  [ -z "$result" ] && result="RESULT: NOPLAN"
+  printf '%-12s %-16s %4ds rc=%s %s\n' "$name" "$(basename "$task")" "$((end-start))" "$rc" "$result" >> "$OUT/summary.txt"
+}
+
+n=0
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in ''|\#*) continue;; esac
+  name=$(printf '%s' "$line" | cut -d'|' -f1)
+  task=$(printf '%s' "$line" | cut -d'|' -f2)
+  dir=$(printf '%s' "$line" | cut -d'|' -f3)
+  [ -z "$dir" ] && dir="$ROOT"
+  run_one "$name" "$task" "$dir" &
+  n=$((n+1))
+  if [ $((n % PAR)) -eq 0 ]; then wait; fi
+done < "$MANIFEST"
+wait
+echo "----- 汇总 -----"
+cat "$OUT/summary.txt"
+
+Good, the convention: agent's last line must be "RESULT: DONE" or "RESULT: BLOCKED <reason>".
+
+So `musey run` should append the same instruction to the task so `musey results` can grep it. But careful: appending text means the task string contains Chinese? No — the RESULT instruction is English. But the task text may be Chinese, and it's passed as an argv to hc → fine (bytes pass through). However there's a risk: `hc run` types the task into the terminal as keystrokes. Multi-line Chinese should be ok.
+
+Hmm, but should I append the RESULT instruction to the task? The spec for `musey results` says "打印该 agent 最后一条回复里的 RESULT 行". Agents following the repo's dispatch protocol do output RESULT. But if the user runs `musey run implement "..."` directly, the agent may not emit RESULT. Appending the instruction (like dispatch.sh does) makes `results` work reliably. I'll append the English instruction line. That's a design decision consistent with the repo's dispatch.sh. Good.
+
+But the instruction says "脚本里不要出现中文字面量" — English is fine.
+
+Now, also consider: `hc run` with a template: `hc run --bg --name X --cwd DIR <template> "task"`. When task contains newlines? The appended instruction needs a newline: task + "\n\n[extra] ...". Does hc handle multi-line task? dispatch.sh feeds via stdin to `codex exec`. hc run passes task as argv to the program: `codex --no-daemon "<task>"`. A multi-line arg is fine as a single argv. But herdr-core might "type" the text into the terminal rather than exec directly... For templates, hc runs `command` from frontmatter with the task appended as arg — likely exec-based, not typed. Let me check by running `hc run --bg --name test ...`? That starts a real codex agent — expensive but it's the way to verify `musey run` works. The acceptance criteria doesn't require `run` to be tested. But I should test it lightly, maybe with a trivial template task. Hmm, starting a codex agent costs tokens/time (MiniMax flash, cheap). But careful about the 8GB/4-agent limit — there are already several live terminals (t6d, t6f, t6h, t6p, t6q, t6r, t6s, t71). That's 8 live terminals already! Memory constraint... those are other agents (probably the parent's other workers). I shouldn't add more load. I'll test `run` with a nonexistent template to see error handling, and maybe test with a real cheap one at the end. Actually, verifying `musey run` end-to-end is valuable but risky resource-wise. Let me instead test `musey run` with a template that is fast... All templates spawn codex agents. Given 8 live terminals already, I'll skip live run test and rely on `--help`/`doctor`/`templates` acceptance plus a dry-run check. Hmm, but "lazy code without its check is unfinished".
+
+Compromise: test `musey run` with a bogus template name → verifies arg plumbing and error path (hc errors out fast, no agent started). And test `musey ls` (real data from hc ls, read-only). And test `musey new` maybe with a throwaway name? That creates a git worktree — side effect in repo (git worktree add creates .git/worktrees entries). It's reversible with `git worktree remove`. Task says don't git add/commit; worktree add is a branch creation... `git worktree add -b feat/x` creates a branch — that's a repo change but it's the requested feature's behavior; testing it creates a branch feat/test-xxx. I could test then remove (git worktree remove + branch -d). Acceptable? It touches the repo's .git. Mildly risky. I'll test `musey new` with a temp name and clean up after (remove worktree + delete branch). Actually to be safe with the "don't touch" rule, maybe test `musey new` on a scratch git repo in /tmp instead — cleanest. The script determines repo from cwd, so running it in a /tmp scratch repo tests the logic without touching this repo. 
+
+Now, another consideration: `musey run` naming uniqueness and "打印地址". `hc run --bg` returns address like "t7". Let's confirm hc run --bg output format: prints address? Let me test with a trivial command instead of a template: `hc run --bg --name museytest --cwd /tmp "sleep 300"` — that starts a shell, cheap, no codex. That verifies --bg output format and labels. Then `hc kill`/`hc rm` it. That's a good, cheap test. But it's a live terminal in herdr — small. I'll do it and clean up.
+
+Wait, does `hc run` accept a raw command? "run <cmd|template> [task]" yes. But careful: `hc run --bg --name x --cwd /tmp "sleep 300"` — the first arg is the program. Good.
+
+Let me now also double check `hc ls --json` includes labels? For musey ls I'll use `hc ls --label musey=1 --json` plus `hc get` for template label. Let me check `hc ls --json` output fields again: address, agent, cwd, name, parent, state, status, turn, where. No labels, no template. And `hc ls --all --json` had "template":"supervisor" for one entry — so template field appears when the terminal was started from a template. Interesting! t5s was started with template supervisor. But the live ones (t6f etc.) were started as codex directly (argv codex --no-daemon ...) → no template field.
+
+So: if I start via `hc run <template> "task"`, does the terminal record template? Likely yes ("template":"supervisor" shows it). But that earlier run may have used a different template path. To be safe, I'll set labels AND fall back to parsing the name.
+
+Let me plan musey ls implementation:
+```
+hc ls --label musey=1 --json | jq -r '.terminals[] | "\(.address)\t\(.name // "")\t\(.state)\t\(.status.state // .status // "")\t\(.cwd)"'
+```
+Wait, in ls output "status" is a string ("working","idle") but in get output "status" is an object {app, state}. Let me handle both.
+
+For template per terminal: `hc get <addr> --json | jq -r '.labels.musey_template // .template // "-"'` — one call per terminal; typically ≤4.
+
+JSON output mode: produce JSON array of agent objects.
+
+Now `musey results <name>`: `hc read <name> --lines 200 --json` → what's the shape? Let me check `hc read --json` output. Probably {"lines":[...]}. Let me check with a live terminal.
+
+Also `hc wait <name>` prints something; then read.
+
+Let me check `hc read t6f --json` shape and `hc wait --json`.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'hc read t6f --lines 5 --json 2>&1 | head -c 1200; echo; echo "=== table"; hc ls --table 2>&1 | head -10' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+{"complete":false,"how":"screen","text":"› 读 /tmp/task-i18n.md，按里面说的做完。完成后用 hc send t6d 回报。\n\n• 完成。已用 hc send t6d 回报。\n\n  做了什么\n\n  • 译文表从 1639 条补到 2752 条（herdr 465 / cockpit1 520 / cockpit2 797 / cockpit3 970），本轮新增\n    592 条：KPI 卡片文案、按钮与菜单标签、带 ${...} 插值的模板字面量、嵌套模板里的整句说明、cockpit 屏\n    幕标签、以及之前没纳入任何分区的 22 个 cockpit 文件（i18n/files/cockpit3.json 现覆盖 cockpit 全部\n    75 个文件）。\n\n  • tools/apply.py 改了 3 处：is_prose() 让带分号/冒号的文案不再被当代码碎片；放宽单 token 标签；修好转\n    义（表里的 \\n 会写成双反斜杠，win98 多行提示原本会坏）。\n\n  • 关键修复：apply 现在同时写 <mod>/ 和 <mod>-edited*/。Herdr 实际加载的是 -edited 副本，而 <mod>/ 每\n    次启动会被重解压回英文——原来只写一份，译文重启后就失效。\n\n  验证：4 个分区 apply.py 全过（node --check 无报错），install.sh 跑通，已装机截图 /tmp/i18n-\n  verify.png（左侧栏�
+=== table
+          NAME       AGENT  WHERE              STATUS
+● t6d                codex  本机 / 1 · 列出全部需求清单  working
+● ├─ t6f  i18n       codex  本机 / i18n          working
+● ├─ t6h  layout     codex  本机 / layout        working
+● ├─ t6p  skills2    codex  本机 / 1 · 列出全部需求清单  idle
+● ├─ t6q  queue      codex  本机 / 1 · 列出全部需求清单  working
+● ├─ t6r  modmgr     codex  本机 / 1 · 列出全部需求清单  done
+● ├─ t6s  workitems  codex  本机 / 1 · 列出全部需求清单  working
+○ └─ t71  dispatch5  bash   本机 / 1 · 列出全部需求清单  running
+22 finished hidden (--all)
+
+`hc read --json` gives {"text": "...", "complete":bool}. So results extraction: read text, grep for "RESULT: ...".
+
+Note: the "text" may be the screen (truncated). Use `hc read <name> --lines 200` for history.
+
+Now let me write the script. Plan the structure:
+
+```bash
+#!/usr/bin/env bash
+# musey - terminal-first CLI for the Herdr workbench
+set -uo pipefail
+```
+
+Careful with `set -e` — avoid; use explicit error handling.
+
+Global parsing:
+
+```bash
+MUSEY_JSON=0
+MUSEY_YES=0
+MUSEY_CWD=""
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --cwd) [ $# -ge 2 ] || die "--cwd needs a value"; MUSEY_CWD="$2"; shift 2;;
+    --cwd=*) MUSEY_CWD="${1#--cwd=}"; shift;;
+    --json) MUSEY_JSON=1; shift;;
+    --yes|-y) MUSEY_YES=1; shift;;
+    -h|--help) cmd_help; exit 0;;
+    *) args+=("$1"); shift;;
+  esac
+done
+```
+
+Note bash 3.2 supports `+=` for arrays (yes, bash 3.1+ supports `arr+=(...)`). Good.
+
+Then `cmd=${args[0]:-help}`.
+
+Repository detection:
+```bash
+repo_root() { git rev-parse --show-toplevel 2>/dev/null; }
+```
+For `new`, use cwd of the target repo: if MUSEY_CWD set use that, else cwd.
+
+Worktree path: `~/Desktop/<repo>-wt-<name>` where repo = basename of repo root. Note ~ expansion: use $HOME.
+
+Sanitize name for path: replace / and spaces with -.
+
+`new`:
+```
+root=$(cd "$target" && git rev-parse --show-toplevel) || die "not a git repo"
+repo=$(basename "$root")
+path="$HOME/Desktop/$repo-wt-$name"
+branch="feat/$name"
+if [ -d "$path" ]; then echo "reusing $path"; exit 0
+if git -C "$root" worktree list --porcelain | grep -q "branch refs/heads/$branch"; then
+   git -C "$root" worktree add "$path" "$branch"
+else
+   git -C "$root" worktree add "$path" -b "$branch"
+fi
+```
+Also if branch exists but no worktree: `git worktree add path branch` checks out existing branch. Handle "already checked out" error → error message.
+
+Also `git worktree add` needs the branch not checked out elsewhere.
+
+`run`:
+```
+name=unique
+task="... $extra"
+hc run --bg --name "$name" --cwd "$dir" --label musey=1 --label musey_template="$template" --label musey_project="$repo" "$template" "$task"
+```
+Does `hc run` accept `--label` before the template arg? Yes, options can appear before positional. Need `--` ? clap might get confused if task starts with '-'. The template name won't start with '-'. Task passed as a positional after template; if task starts with '-', clap may treat as flag. Use `--` separator? `hc run [OPTIONS] [ARGV]...` — with `--`, clap stops parsing. But `--` then template would be treated as ARGV too — fine since both template and task are ARGV. Hmm, but does hc treat first ARGV as template and second as task? With `--`, `hc run -- template task`? Risky: `--` might make template not recognized as template. I'll not use `--`; instead ensure task doesn't start with '-' (prefix if it does? no, just pass; unlikely).
+
+Does `hc run` with template accept the template name as first ARGV? Yes: "run <cmd|template> [task]".
+
+But what if the template isn't installed? hc errors "no such template" → non-zero exit. Good; I'll capture and print error.
+
+Output of `hc run --bg`: probably "t7" or something like "started t7". Let me test with `sleep`.
+
+Unique name: base = template + "-" + timestamp(YYMMDD-HHMM) e.g. "implement-251209-1432". Ensure ≤32 chars and matches [a-z0-9-_]. Template names may contain dots? no.
+
+Check uniqueness against hc ls --json names: loop adding -2, -3.
+
+`ls`:
+```
+hc ls --label musey=1 --json
+```
+Does hc ls --label match terminals where labels include that key=value? Yes. But will our started agent have the label persisted? Yes, labels are set at run.
+
+Hmm, one concern: `hc run --label` may set labels on the terminal; and `hc ls --label musey=1` filters. Good.
+
+But: agents started before this CLI (not labeled) won't show. That's intended ("本项目的 agent" = musey-managed). I'll note in help: shows agents started by musey.
+
+For each terminal, get template: `hc get <addr> --json | jq -r '.labels.musey_template // .template // "?"'`. But .template is null in get. Fine.
+
+Also status: ls gives status string.
+
+Output table:
+```
+NAME            TEMPLATE       STATUS   CWD                       ADDR
+implement-1234  implement      idle     /path                     t7
+```
+Use printf.
+
+`watch`: loop reading. Implement:
+```
+while :; do
+  clear
+  printf '== %s ==\n' "$name"
+  hc read "$name" --lines 200 || break
+  sleep "${MUSEY_WATCH_INTERVAL:-2}"
+done
+```
+Add trap to exit cleanly on INT.
+
+`wait`:
+```
+hc wait "$name" || warn
+hc read "$name" --lines 40
+```
+Note hc wait may timeout (default 180s) → returns non-zero? Then still print last 40 lines. Print "wait returned rc".
+
+`send`: `hc send "$name" "$msg"`.
+
+`stop`: `hc kill "$name"`; `rm`: `hc rm "$name"`.
+
+`results`:
+```
+hc read "$name" --lines 300 | grep -E '^RESULT: ' | tail -1
+```
+But `hc read` text output — the RESULT line may be inside the agent's reply. grep for 'RESULT:' pattern: `grep -o 'RESULT: [A-Z]*.*' | tail -1`. I'll print the last matching line. If none → print "no RESULT line found" and exit 1.
+
+Also `--json` for results: {"name":..., "result": "RESULT: DONE"}.
+
+Now doctor details:
+
+```
+checks:
+- hc: command -v hc; version: hc --version
+- herdr-app: command -v herdr-app
+- codex: command -v codex
+- git: command -v git
+- jq: command -v jq
+- herdr server: hc server status? Let me check `hc server status` output.
+- templates count: find ~/.config/herdr-core/templates -name '*.md' | wc -l
+- skills count: find ~/.codex/skills -maxdepth 2 -name SKILL.md | wc -l
+- remote machines: hc machine ls --json | jq '.machines|length'
+- live agents: hc ls --label musey=1 --json | jq '.terminals|length'
+```
+
+Let me check `hc server status`.
+
+Also "残留远程空间" — maybe means leftover remote machines in hc machine ls. I'll report count of machines and their state; if a machine is not reachable/registered, mention cleanup hint `hc machine rm <name>`.
+
+Let me check `hc machine ls --json` shape with machines — unknown, empty now. I'll write defensive jq: `.machines // [] | length` and list `.machines[] | (.name // .id // "?")`.
+
+Let me check hc server status output now.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "hc server status 2>&1|head -5; echo \"=== codex\"; codex --version 2>&1|head -3; echo \"=== herdr-app\"; herdr-app --help 2>&1|head -10; echo \"=== find skills\"; find ~/.codex/skills -maxdepth 2 -name SKILL.md | wc -l; echo \"=== templates count\"; find ~/.config/herdr-core/templates -name '*.md' | wc -l" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+{"core":{"id":"91600cc862a3ec78eddce332a5845a8f","name":"cdemacbook-air"},"finished":22,"holder":{"current":true,"instance":"4db40792c6740608f7548645907171b6","pid":757,"terminals":8},"holders":[{"current":true,"instance":"4db40792c6740608f7548645907171b6","pid":757,"terminals":8}],"installed_by":null,"keeps_running_after_logout":null,"live":8,"logout_linger_user":null,"pid":733,"uptime_ms":210469352,"version":"0.1.23"}
+=== codex
+codex-cli 0.175.0
+=== herdr-app
+herdr-app: the Herdr desktop app. With no arguments it opens the window.
+
+Usage:
+  herdr-app                        open the window
+  herdr-app ls                     spaces, their tabs and terminals, in the open window
+  herdr-app do <command> [args]    run a command: --name api --argv '["pi"]', or one JSON object
+  herdr-app feedback <text>        draft feedback for the person to review and send
+  herdr-app commands               every command, its arguments, what it does
+  herdr-app status                 what the window shows, and any errors
+  herdr-app shot [file.png]        save the current window frame (default: herdr-shot.png)
+=== find skills
+      16
+=== templates count
+      35
+
+Good. Skills: 16 SKILL.md (task says 14 常驻 — my count is 16, report actual).
+
+Now write the script. Let me be careful about:
+- No Chinese literals in the script (all output in English).
+- bash 3.2 compatible.
+- jq for JSON.
+
+Also I should double-check `hc run --bg --label` works and output format. Let me test with a harmless command first (before writing the script), to learn the output format.
+
+Let me test: `hc run --bg --name musey-probe --cwd /tmp --label musey=1 --label musey_template=probe "sleep 120"` then `hc ls --label musey=1 --json`, then kill/rm.
+
+That's a side effect (starts a shell in herdr) but cheap and cleanable. Note: my own session is running inside a herdr terminal (t6d? I'm a sub-agent). Starting one more shell terminal is fine (8 live already; a sleep shell is light).
+
+Let's do it.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'hc run --bg --name musey-probe --cwd /tmp --label musey=1 --label musey_template=probe "sleep 60" 2>&1; echo "rc=$?"; echo "=== ls filtered"; hc ls --label musey=1 --json 2>&1; echo "=== get"; hc get musey-probe --json 2>&1 | head -c 600' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+{"address":"t72","agent":"sh","cwd":"/tmp","name":"musey-probe","parent":"t71","state":"live","turn":0}
+rc=0
+=== ls filtered
+{"hidden_finished":0,"terminals":[{"address":"t72","agent":"sh","cwd":"/tmp","name":"musey-probe","parent":"t71","state":"live","turn":0}]}
+=== get
+{"address":"t72","argv":["sh","-c","sleep 60"],"cols":200,"created_ms":1796804281654,"cwd":"/tmp","die_with_parent":true,"exit_code":null,"finished_ms":null,"identity":"ghostty 1.3.2-dev","keep":false,"labels":{"musey":"1","musey_template":"probe"},"name":"musey-probe","notify":true,"parent":"t71","pid":43884,"reason":null,"reported":false,"rm":false,"rows":120,"screen":"exact","signal":null,"state":"live","status":null,"status_ms":null,"template":null,"title":"","turn":0}
+
+Everything works:
+- `hc run --bg` prints JSON with address.
+- `--label` persists and `hc ls --label musey=1` filters.
+- `hc get` exposes labels.
+
+Note the run output is JSON (piped → default json). Good — I can parse with jq. But when run in a terminal (not piped), hc run prints text? The help says "--json JSON output even in a terminal". When run from a script, stdout is a pipe → JSON. Good, but to be safe I'll pass `--json` explicitly.
+
+Also note parent: t71 (my parent terminal) — the new agent's parent is my terminal. When my session ends, the agent dies (die_with_parent true). Hmm — for `musey run` from a user's terminal, the agent would be tied to that terminal's lifetime. That's herdr behavior; also `--outlive-parent` exists. For a workbench where the user runs `musey run` from a shell in herdr, the agent dies when the parent terminal's program exits. Since the user may want the agent to survive, use `--no-parent`? Then the agent has no parent and won't get notified back. Hmm. For a CLI, `--no-parent` seems safer (agents should outlive the launching shell). But then "hc wait" from a different terminal works fine (hc wait <terminal>).
+
+Trade-off: with parent, the agent dies when parent terminal's program ends; also `--parent` default is "the terminal it is started from" — when running from a plain shell script inside herdr, the parent is that terminal. The user's shell could exit → agent killed. That's surprising. I'll use `--no-parent` so agents survive the launching shell, and use `--outlive-parent`? Not needed with --no-parent.
+
+Hmm, but with --no-parent, `hc wait` for the *caller* doesn't work — but we always wait on a specific terminal. OK: use --no-parent.
+
+Wait, does `hc run --no-parent` require the parent to be in a terminal? Fine.
+
+Also `--rm` removes the terminal right after exit — but then we can't read results after it finishes. Don't use --rm.
+
+Let me clean up the probe now, then write the script.
+
+Also let me double check `hc run --bg --name X --cwd DIR <template> "task"` behavior with a template whose command is `codex --no-daemon`. That would spawn a real codex agent. I'll trust it but test at the very end with a trivial template and short task if resources allow (there are 8 live terminals; a codex agent adds ~1). Let me check memory pressure: 8GB with 8 terminals running codex... The AGENTS.local says max one agent at a time (contradicting the task's 4). I'll avoid starting a codex agent; instead verify `musey run` plumbing with the "shell" fallback? `musey run` requires a template name. I can test error path with a nonexistent template, and test the full path with `hc` directly on a template-like program.
+
+Hmm — but the acceptance is only help/doctor/templates. I'll test `musey run <bogus>` (error path) and `musey run` argument handling. Then optionally one real template run at the end if I decide.
+
+Actually, verifying `musey run` really works matters — the whole point is `hc run <template> "task"`. I can verify hc's template invocation without a real agent... no. Alternative: check the docs (终端手册.md) — it already documents `hc run --bg --name feat-login --cwd ~/work/myrepo implement "..."`, so the pattern is proven in this repo's manual. Good enough; the CLI wraps it. I'll do a real test at the end with a cheap task if the terminal count allows — actually let me count: 8 live terminals currently, several running codex agents for other work items. Adding a 9th codex agent risks slowing the machine (8GB). The AGENTS.local says max 1 agent/worktree at a time. I'll skip the live template run and note it in the report as the one thing not exercised.
+
+Hmm, but there's a middle ground: `hc run --bg --name musey-probe2 --cwd /tmp <template> "..."` — no.
+
+Alternative cheap verification: `hc templates` output confirms the template names, and hc's own manual documents template invocation. Plus my probe verified --bg/--name/--cwd/--label plumbing which is the only custom part. Good.
+
+Now write the script.
+
+Details for output formatting. Use ASCII only.
+
+```
+musey - terminal-first CLI for the Musey workbench (herdr-core)
+
+Usage: musey [global options] <command> [args]
+
+Commands:
+  doctor              check the local environment and print a verdict
+  templates           list role templates (name, purpose, group)
+  new <name>          create a git worktree at ~/Desktop/<repo>-wt-<name> on branch feat/<name>
+  run <template> <task>  start a role agent in the background; prints its address
+  ls                  list agents started by musey
+  watch <name>        follow an agent's output (ctrl-c to stop)
+  wait <name>         wait for an agent to stop working, print its last 40 lines
+  send <name> <msg>   send an extra instruction to a running agent
+  stop <name>         kill the agent's program (keeps the record)
+  rm <name>           remove a finished agent record
+  results <name>      print the RESULT line of an agent's last reply
+
+Global options:
+  --cwd <dir>         work directory (default: current directory)
+  --json              machine-readable output
+  --yes               skip confirmation prompts
+  -h, --help          show this help
+
+Examples:
+  musey doctor
+  musey run implement "add phone-code login to the login page, tests first"
+  musey wait implement-0912-1010
+  musey results implement-0912-1010
+```
+
+Now implement each command.
+
+For `templates`: read from installed dir; if empty, fall back to repo `templates/`. Group = first hyphen token of name (or the name itself). Print:
+
+```
+TEMPLATES (35)  ~/.config/herdr-core/templates
+
+[code]
+  code-review
+      From a given baseline ...
+```
+
+Descriptions are Chinese; print them raw via sed (no bash var). To print the group header and then per template, I need a loop over sorted file names; for each, print name (ASCII) and description (via sed direct to stdout). Description could be multi-line? frontmatter description is one line. But long lines → I'll print them as-is; maybe wrap? Keep as-is.
+
+Wait — the description contains the git-tracked installed version. Fine.
+
+But hold on: is the description field always present? Some templates might lack it. Use fallback: print "(no description)".
+
+Also `--json` for templates: jq -n with entries. I'll build with jq reading a generated stream: for each template emit TSV name, group, description; then jq -R -s to parse. Simpler: use jq to construct from files:
+
+```
+jq -s '[ .[] | {name:.name, group:(.name|split("-")[0]), description:.description} ]' 
+```
+but that requires parsing YAML frontmatter for all files at once. I can use `hc templates --json`! It returns JSON with name/description/command for installed templates. That's much cleaner for JSON mode, and for text mode too (description via jq). But jq output re-encodes UTF-8 properly (jq -r prints UTF-8 as-is). Risk: jq -r escapes? No, jq outputs UTF-8 raw by default. Good.
+
+But does `hc templates` list the same set as ~/.config/herdr-core/templates? Yes, it lists installed templates (35 seen). It also lists templates from herdr-core's built-ins maybe. It output 35 entries vs 35 files.
+
+So `templates` command: use `hc templates --json` (fallback to reading files if hc missing). Then group = name prefix.
+
+Hmm, "分组" — with prefix grouping: "code", "codebase", "diagnosing", "domain", "grill", "implement", "migrate", "perfect", "setup", "software", "to", "writing", plus singles: "chief-of-staff", "grilling", "handoff", "pr", "prototype", "research", "retro", "scaffold", "tdd", "teach", "triage", "wayfinder", "wizard", "research". Each single-name template becomes its own group → ~13 groups with 1 member. Meh.
+
+Alternative grouping rule that's cheap and more meaningful: group by "domain" — but no metadata.
+
+What about grouping by whether the name contains a hyphen → families vs single roles? e.g. group "setup-*" as "setup". I'll implement grouping as: take the leading alphabetic segment before the first hyphen; if the name has no hyphen, group = "core". Then:
+- code-review, codebase-design → "code"? codebase-design → "codebase". Hmm "code" vs "codebase" separate groups.
+
+Alternative: group by the longest known family prefix list... no.
+
+OK decision: group = the first word before '-' when the name has 2+ words; but merge by first 4-5 chars? Too clever.
+
+Let me reconsider: maybe use the template's *description* to categorize? No.
+
+Honest simplest: group = prefix before first '-' (or "solo" if none). Names:
+- code-review → code; codebase-design → codebase (different groups, mildly wrong).
+
+Use "first word" = first token separated by '-' — "code-review"→code, "codebase-design"→codebase. Different. Use first 5 chars? code-review→"code-", codebase→"codeb". no.
+
+Alternative: group by a fixed set of category keywords matched against the name — a small table of ~8 categories with keyword lists, e.g.:
+
+setup → setup-
+write → writing-, writing-for-agents
+plan → to-, wayfinder, triage, grilling, grill-with-docs
+build → implement, implement-spec, scaffold-, migrate-, setup-ts? ...
+review → code-review, codebase-design, diagnosing-bugs, improve-codebase-architecture, pr, retro, handoff, tdd, teach
+docs → perfect-docs, domain-modeling, research, prototype, wizard, software-factory
+
+This is a taxonomy I invent = "花活"? The task explicitly asks for 分组 so some grouping must exist. A keyword table needs maintenance for new templates (fallback "other").
+
+Middle ground: group = prefix (first token) but merge tokens that are prefixes of each other? no.
+
+You know what — simplest defensible: group by the first token, and templates without a hyphen go to group "core". Groups: code, codebase, diagnosing, domain, grill, implement, migrate, perfect, setup, software, to, writing, core. That's 13 groups, mostly 1-3 items. It IS a grouping and it's zero-maintenance. I'll go with that, and document the rule in help/docs so it's not mysterious.
+
+Hmm, actually, maybe better: group by the "family" = the part before '-' if the template's name has a hyphen, else "core". code-review→"code", codebase-design→"codebase". Fine, accept.
+
+Let me reduce weirdness: use the first word split on '-' but also map "codebase"→"code"? No. Accept.
+
+Wait — alternative idea that's actually better and cheap: group by the description's own nature? no. Or group by the template's purpose keywords in the *English* installed description? no.
+
+Go with prefix grouping.
+
+Now `templates` output format:
+
+```
+35 templates in ~/.config/herdr-core/templates
+
+[code]
+  code-review
+      From a given baseline (commit, branch, tag or merge-base), review the change along two axes in parallel: ...
+```
+Description printed on its own line, indented 6.
+
+That's readable. Use jq for the whole rendering? Could do with jq -r formatting:
+```
+hc templates --json | jq -r '.templates | sort_by(.name) | group_by(.name|split("-")[0]) | ...'
+```
+jq can do group_by! Nice:
+
+```
+hc templates --json | jq -r '
+  (.templates | sort_by(.name)) as $t
+  | $t | group_by(if (.name|contains("-")) then (.name|split("-")[0]) else "core" end) | .[] | .[0].name as $g | ...
+```
+Wait group_by requires sorted by the key — jq's group_by sorts by key internally. Yes, group_by sorts.
+
+Output:
+```
+[$g]
+  <name>
+      <description>
+```
+jq -r with a template string. Careful: description may contain newlines? No.
+
+Let me write jq program:
+
+```
+jq -r '
+  .templates
+  | sort_by(.name)
+  | group_by(.name | if contains("-") then (split("-")[0]) else "core" end)
+  | .[]
+  | "[\(.[0].name | if contains("-") then (split("-")[0]) else "core" end)]", (.[] | "  \(.name)\n      \(.description // "-")")
+'
+```
+Hmm, jq string interpolation with literal \n is fine.
+
+But note: descriptions may be long, single-line. OK.
+
+Edge: jq -r prints non-ASCII raw. Good.
+
+But if jq is missing or hc missing, fall back? templates command must not crash. I'll implement fallback: if hc or jq unavailable, read files from templates dir with sed. That's extra code... Requirement says templates must not crash due to missing deps. A clear error message with exit code is "not crashing"? "不许因为缺依赖直接崩" — I'd interpret: don't segfault/traceback; give a clear error. But doctor is the health checker; templates failing with "hc not found" is acceptable-ish, yet safer to have a file-based fallback (it's ~10 lines) that doesn't depend on hc at all.
+
+Actually, better: implement templates purely from the templates dir (no hc, no jq needed!) using sed/awk for name/description, and group in bash. Then no jq needed for templates. Reading frontmatter with sed:
+
+```
+sed -n 's/^name: *//p' file | head -1
+sed -n 's/^description: *//p' file | head -1
+```
+description may be quoted? Frontmatter shows unquoted. If quoted, strip quotes with sed 's/^"//;s/"$//'.
+
+Bash loop over files, building output. Description assigned to a variable → bash 3.2 UTF-8 risk! The known bug: bash 3.2 in zh_CN locale eats a byte of multibyte chars when... The dispatch.sh comment says: "macOS 自带 bash 3.2 在 zh_CN.UTF-8 下会吞掉脚本里中文字符的一个字节" — that's about Chinese *literals in the script*, which get mangled at parse time. Data read from files into variables is generally fine (bash treats bytes; only pattern ops may misbehave). But `printf '%s\n' "$desc"` should be byte-safe. The bug they hit was likely at parse time of literals. Actually there's a known macOS bash 3.2 bug where multibyte chars in *script source* get corrupted (the infamous "bash 3.2 eats the last byte of a multibyte char at end of a line" issue). It's a parser bug affecting literals.
+
+To be safest: avoid Chinese literals entirely (as instructed) and print file-derived content via external tools where possible. I'll pipe descriptions directly: `sed -n 's/^description: *//p' "$f" | head -1 | sed 's/^/      /'` — piping avoids bash variables entirely.
+
+And use awk for grouping to avoid bash string ops on Chinese? Group key is ASCII (name prefix). Fine.
+
+So: templates implemented with pure shell + sed, no jq, no hc. But then the "35 templates" count and source dir: prefer installed dir ~/.config/herdr-core/templates, fallback to repo templates/.
+
+Sorting: use `ls` sorted or glob (glob is sorted by locale). Use `for f in "$dir"/*.md`.
+
+Now `doctor` needs jq for JSON parsing of hc ls/machine ls. I'll use jq but guard: if jq missing, print "jq: MISSING (needed for --json and agent listing)" as a warning and degrade gracefully (skip JSON-heavy checks). To keep code small: if jq missing, use `hc ls --table` text output for ls, and for doctor just report jq missing but still check binaries. Hmm, that doubles code paths.
+
+Alternative: avoid jq entirely by using `hc --json` piped into `sed`/`grep`? Fragile.
+
+Decision: jq is present on macOS (/usr/bin/jq). Require it, check in doctor, and error clearly if missing: "jq not found (macOS ships /usr/bin/jq)". For `ls`/`results`/`run`, if jq missing → clear error, exit 127. But requirement: "三个命令都不许因为缺依赖直接崩" — only --help/doctor/templates are in the acceptance list. doctor won't crash (it reports missing jq). templates won't need jq. --help won't need anything. Good.
+
+Hmm, but `musey ls` uses jq to parse. If jq missing, error message. Fine.
+
+Actually — can I avoid jq for `ls` by using `hc ls --table`? The table output includes NAME/AGENT/WHERE/STATUS but not cwd or template. jq is better. Keep jq.
+
+For `run`, I need the address from `hc run --bg --json` → parse with jq or sed. Use jq; fallback: if jq missing, use sed to extract "address":"..." — that's 1 line of sed:
+```
+addr=$(hc run ... | sed -n 's/.*"address":"\([^"]*\)".*/\1/p')
+```
+ASCII-safe. Use sed for run (no jq dependency), jq for ls/doctor json.
+
+Hmm, but with `--json` global flag, run must print JSON: I can print `{"address":"t7","name":"..."}` constructed manually. Fine.
+
+Let me now write it. I'll write with `cat > bin/musey` via apply_patch (Add File). Must be executable: chmod +x.
+
+Let me draft the script carefully.
+
+```bash
+#!/usr/bin/env bash
+# musey - terminal-first CLI for the Musey workbench.
+# Zero deps: bash + macOS system tools + hc/codex/git. ASCII-only source on purpose:
+# macOS bash 3.2 in zh_CN.UTF-8 corrupts multibyte literals, so all Chinese text
+# comes from data files and is printed by external tools.
+
+set -u
+set -o pipefail
+
+PROG=musey
+HERDR_TPL_DIR="${HERDR_TEMPLATES_DIR:-$HOME/.config/herdr-core/templates}"
+CODEX_SKILLS_DIR="${CODEX_SKILLS_DIR:-$HOME/.codex/skills}"
+LABEL_KEY=musey
+JSON=0
+YES=0
+CWD_OPT=""
+```
+
+Helper functions:
+
+```bash
+die() { printf '%s: %s\n' "$PROG" "$1" >&2; exit "${2:-1}"; }
+have() { command -v "$1" >/dev/null 2>&1; }
+```
+
+json escaping for values: need a helper `jstr` to escape quotes/backslashes for JSON output:
+```bash
+jstr() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+```
+(sed handles UTF-8 bytes fine.)
+
+Now commands.
+
+### cmd_help
+Print usage.
+
+### cmd_doctor
+```bash
+cmd_doctor() {
+  local ok=1 line
+  # core tools
+  for t in hc codex git jq; do
+    if have $t; then printf '  OK   %-10s %s\n' "$t" "$(command -v $t)"; else printf '  MISS %-10s\n' "$t"; ok=0; fi
+  done
+  ...
+}
+```
+Careful: `$(command -v $t)` is ASCII path — fine.
+
+herdr server status: `hc server status --json`? plain output is JSON already (we saw). It includes "live":8, "version". I'll show live terminals count and version.
+
+Templates count: `find "$HERDR_TPL_DIR" -name '*.md' 2>/dev/null | wc -l | tr -d ' '`.
+Skills count: `find "$CODEX_SKILLS_DIR" -maxdepth 2 -name SKILL.md | wc -l`.
+
+Remote machines: `hc machine ls --json` → count via jq if available else print raw.
+Live musey agents: `hc ls --label musey=1 --json | jq '.terminals|length'`.
+
+Conclusion lines:
+- if all 4 tools present → "VERDICT: OK - ..." else "VERDICT: FIX - missing ...".
+- Also mention if templates count is 0 → "no templates installed, run install.sh".
+- If skills 0 → warn.
+- Remote machines residual: if count>0, list and hint `hc machine rm <name>`.
+
+JSON mode: build a JSON object.
+
+Let me write doctor with JSON mode using jq -n with --arg/--argjson? That requires jq. If jq missing in JSON mode → error. Fine.
+
+I'll construct doctor JSON manually with printf and jstr to avoid jq complexity:
+```json
+{"ok":true,"tools":{"hc":"path",...},"templates":35,"skills":16,"machines":0,"live_agents":0,"verdict":"OK"}
+```
+Manual construction is easy.
+
+### cmd_templates
+```bash
+cmd_templates() {
+  local dir="$HERDR_TPL_DIR"
+  if [ ! -d "$dir" ] || [ -z "$(ls -1 "$dir"/*.md 2>/dev/null)" ]; then
+     dir="<repo>/templates"
+  fi
+  ...
+}
+```
+Repo templates dir: relative to script location: `$(cd "$(dirname "$0")/.." && pwd)/templates`. Script is at <repo>/bin/musey.
+
+Output per template with grouping. Implementation in bash:
+
+```bash
+  local f base grp desc
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] || continue
+    base=$(basename "$f" .md)
+    case "$base" in *-*) grp="${base%%-*}";; *) grp="core";; esac
+    if [ "$grp" != "$last_grp" ]; then printf '\n[%s]\n' "$grp"; last_grp="$grp"; fi
+    printf '  %s\n' "$base"
+    sed -n 's/^description:[[:space:]]*//p' "$f" | head -1 | sed 's/^/      /;s/^"//;s/"$//'
+  done
+```
+Careful: `sed 's/^"//;s/"$//'` after the indent — the quote strip should come before indent. Order: `sed 's/^"//; s/"$//; s/^/      /'`. Fine.
+
+Also description might be multi-line YAML (folded)? In installed templates, single line. OK.
+
+Files sorted: glob is sorted (LC_COLLATE). Good.
+
+For JSON mode: need to build a JSON array. Doing this in bash with Chinese descriptions... I'd need to read desc into a var (bash var with UTF-8) and escape. UTF-8 bytes pass through bash vars fine (no multibyte parsing unless pattern ops). jstr uses sed → OK.
+
+But hmm, "bash 3.2 eats a byte of Chinese" — is that at parse time only? The dispatch.sh comment says "会吞掉脚本里中文字符的一个字节" (in the script). Known macOS bash 3.2 bug: when the script file is read, multibyte characters in the source can lose a byte (because bash 3.2 reads and tracks multibyte with a locale-dependent algorithm; with a non-UTF-8 locale it may miscount). This affects literals, not runtime data. Data from files assigned to variables and printed is byte-preserved. I'm fairly confident. But to be extra safe, I could build JSON via jq reading from a stream of TSV lines... jq also needs to parse UTF-8 — jq handles UTF-8 properly.
+
+Safest approach for JSON mode of templates: use jq -R (raw input) reading lines "name<TAB>group<TAB>desc" produced by a loop that pipes sed output. But the tab-joining happens in bash (echo -e "$name\t..."). Doable:
+
+```
+{ for f in ...; do
+    printf '%s\t' "$base"
+    printf '%s\t' "$grp"
+    sed -n 's/^description:[[:space:]]*//p' "$f" | head -1 | tr -d '\n'
+    printf '\n'
+  done; } | jq -R -s 'split("\n") | map(select(length>0) | split("\t")) | ...'
+```
+Wait `printf '%s\t'` with the name — ASCII, fine. The desc streamed through the pipe untouched.
+
+Then jq builds: `[.[] | {name:.[0], group:.[1], description:.[2]}]`.
+
+Good — no Chinese ever passes through bash.
+
+But careful: description containing a tab? Unlikely.
+
+Also `head -1` on sed output then `tr -d '\n'` to keep one line.
+
+### cmd_new
+As designed.
+
+### cmd_run
+```bash
+cmd_run() {
+  local tpl="$1"; shift
+  local task="$*"
+  [ -n "$tpl" ] || die "usage: musey run <template> <task>"
+  [ -n "$task" ] || die "usage: musey run <template> <task>"
+  have hc || die "hc not found in PATH"
+  # template exists?
+  if [ ! -f "$HERDR_TPL_DIR/$tpl.md" ] && ! hc templates --json | grep -q "\"$tpl\""; then die "unknown template: $tpl"; fi
+```
+Hmm `hc templates --json` output contains name; grep for "\"name\":\"$tpl\"" — need jq ideally. Use: `hc templates --json | tr ',' '\n' | grep -q "\"name\":\"$tpl\""`. Or simply check file exists in the templates dir (installed templates = files). The installed dir is authoritative for hc (hc reads ~/.config/herdr-core/templates). But hc might also have built-in templates. Simple: check file exists; if not, check `hc templates --json` contains the name; if neither → die "unknown template".
+
+I'll do: if [ -f "$HERDR_TPL_DIR/$tpl.md" ] → ok; else check via hc templates json with tr/grep.
+
+Task text: append the RESULT instruction (English) so `musey results` works:
+```
+local full_task="$task
+
+[extra] Do not run git add or git commit. When finished, the last line of your reply must be exactly: RESULT: DONE, or RESULT: BLOCKED followed by one short line explaining why."
+```
+Hmm — should musey append that? The repo convention says agents should end with RESULT line. dispatch.sh appends it. Yes, append. But should I? The user asked "musey run <模板名> <任务>" and "musey results 打印该 agent 最后一条回复里的 RESULT 行" — for results to work, the agent must emit RESULT. Appending is the pragmatic way (matches dispatch.sh). Do it, and document it.
+
+Name: unique. Generate base name:
+```
+base="${tpl}-$(date +%m%d-%H%M%S)"
+```
+tpl may contain chars invalid for hc name (only a-z0-9-_). Sanitize: `tr -c 'a-z0-9_-' '-'`. Ensure ≤32.
+
+Check collision with existing names:
+```
+name=$base; i=2
+while hc ls --json | grep -q "\"name\":\"$name\""; do name="$base-$i"; i=$((i+1)); done
+```
+Better with jq if available; grep is fine (ASCII names).
+
+Then:
+```
+local out
+out=$(hc run --bg --name "$name" --cwd "$dir" --no-parent --label "$LABEL_KEY=1" --label "musey_template=$tpl" --label "musey_project=$repo" "$tpl" "$full_task" 2>&1) || die "hc run failed: $out"
+addr=$(printf '%s' "$out" | sed -n 's/.*"address":"\([^"]*\)".*/\1/p')
+```
+Wait: `out` may contain Chinese? hc errors could be Chinese? Unlikely (English). But to be safe, print error via printf '%s\n' "$out" — bytes pass through.
+
+Hmm, one important thing: does `hc run --no-parent` exist? Yes: "--no-parent  No parent, even when started from a terminal".
+
+Print:
+```
+agent started
+  address : t72
+  name    : implement-0912-1010
+  template: implement
+  cwd     : /path
+  track it: musey watch <name> | musey wait <name> | musey results <name>
+```
+JSON mode: {"address":"t72","name":"...","template":"...","cwd":"..."}.
+
+Note: does `hc run` with `--cwd` and template work when cwd is a worktree? Yes.
+
+Also `--label` values: musey_project=<repo> where repo basename may contain dots/dashes — fine.
+
+### cmd_ls
+```bash
+cmd_ls() {
+  have hc || die "hc not found"
+  have jq || die "jq not found (macOS ships /usr/bin/jq)"
+  hc ls --label musey=1 --json | jq -r '...'
+}
+```
+For each terminal print row. Template lookup: labels are not in ls output → need hc get per terminal. To avoid N calls, note that `hc ls --json` output includes "template" for template-started terminals? Earlier the live template-based ones (t6f, started as raw codex) had no template. My probe used a raw command. Let me just do `hc get` per terminal (max ~10) — acceptable, and gives labels.musey_template.
+
+Implementation with jq:
+```
+hc ls --label musey=1 --json | jq -r '.terminals[] | [.address, (.name // "-"), .state, (.status // "-"), .cwd] | @tsv' | while IFS=$'\t' read -r addr name state status cwd; do
+   tpl=$(hc get "$addr" --json | jq -r '.labels.musey_template // "-"')
+   printf '%-22s %-18s %-8s %-8s %s\n' "$name" "$tpl" "$state" "$status" "$cwd"
+done
+```
+Note: `status` in ls is a string; in get it's object. In ls output above, "status":"working". Good.
+
+But wait: `.status` in ls could be object in some versions → `(.status // "-")` would print the object JSON. Handle: `if (.status|type)=="object" then .status.state else .status end`.
+
+JSON mode: build array with jq -s? I'll collect per-terminal JSON objects and combine with jq -s:
+```
+hc ls --label musey=1 --json | jq -r '.terminals[].address' | while read addr; do hc get "$addr" --json | jq -c '{address, name:(.name//"-"), template:(.labels.musey_template // .template // "-"), state, status:(if (.status|type)=="object" then .status.state else (.status // "-") end), cwd}'; done | jq -s '.'
+```
+The while loop runs in a subshell — output still piped fine.
+
+### cmd_watch
+```bash
+cmd_watch() {
+  name=$1
+  trap 'printf "\nstopped watching %s\n" "$name"; exit 0' INT
+  while :; do
+    clear
+    printf '== %s == %s\n\n' "$name" "$(date +%H:%M:%S)"
+    hc read "$name" --lines 200 || break
+    sleep 2
+  done
+}
+```
+`clear` needs TERM; if not a tty, clear errors. Guard: [ -t 1 ] && clear.
+
+### cmd_wait
+```bash
+hc wait "$name"; rc=$?
+hc read "$name" --lines 40
+```
+Print "wait rc". If rc != 0, warn.
+
+### cmd_send
+`hc send "$name" "$msg"`.
+
+### cmd_stop / cmd_rm
+`hc kill "$name"` / `hc rm "$name"`.
+
+### cmd_results
+```bash
+out=$(hc read "$name" --lines 300)
+line=$(printf '%s\n' "$out" | grep -E 'RESULT: (DONE|BLOCKED|NOPLAN|[A-Z]+)' | tail -1)
+```
+Hmm grep on UTF-8 output → grep handles bytes; pattern ASCII. Fine. But note: the terminal screen may wrap the RESULT line (terminal width 103 cols) — "RESULT: DONE" is short, fine.
+
+If empty → print "no RESULT line found" to stderr, exit 1.
+
+JSON mode: {"name":..,"result":".."}.
+
+Note: `out=$(hc read ...)` — Chinese content into a bash variable → then printf '%s\n' "$out". Bash 3.2 shouldn't corrupt bytes in variable storage. But to be safe, avoid capturing: `hc read "$name" --lines 300 | grep ... | tail -1` directly. Yes, pipe directly, no variable.
+
+### Global option parsing and dispatch.
+
+Also `--cwd` for run/new/ls? For ls, --cwd filters agents of a project? "列出所有本项目的 agent" — the project = current repo. So `musey ls` should filter by project label = current repo basename, or show all musey agents. I'll filter by musey_project=<repo> when a repo is detected, else show all musey agents. Hmm, "--cwd <目录>" global option: for ls, filter by cwd? I think filtering by project label is best, but if the user passes --cwd explicitly, filter by cwd prefix.
+
+Let me do: ls shows agents whose musey_project label equals the current repo name (or whose cwd starts with the given --cwd). If neither determinable → show all musey agents. Simpler: use `hc ls --label musey=1 --label musey_project=<repo>` when repo detected.
+
+Hmm, but then a user in a different repo sees nothing — that's "本项目" semantics. But also include agents whose cwd is under the repo. I'll implement: filter by project label if repo detected, else all.
+
+Hmm, risk: agents started before the label existed. Whatever.
+
+Simpler and more useful: `musey ls` lists all musey-managed agents, and shows their project label column. "本项目" is ambiguous; showing all with a project column is more useful and avoids surprising empties. But the requirement says "列出所有本项目的 agent". I'll filter by project label when the current dir is inside a git repo, and print a hint when the list is empty ("no agents for project X; run musey ls --all"?). Hmm, extra option = 花活.
+
+Decision: `musey ls` filters by project when detectable (matching cwd under repo root OR project label equal), else shows all. Implementation: get all musey agents, then filter in the loop by matching cwd prefix against repo root (absolute). That's easy: after fetching, filter where cwd starts with "$root/". Agents started in worktrees of the repo have cwd under a sibling dir ~/Desktop/repo-wt-x → not under root. Hmm! Worktrees are siblings, so cwd-prefix filter would drop them.
+
+So filter by: cwd == root, or cwd starts with root/, or project label == repo basename. I'll implement in the loop with jq filter. Use jq to do the whole filtering:
+
+```
+hc ls --label musey=1 --json | jq -r '.terminals[].address' | while read addr; do hc get "$addr" --json | jq -c --arg root "$root" --arg repo "$repo" '{...} | select(...)'; done
+```
+jq select with startswith on cwd and project label. OK.
+
+Where root = git rev-parse --show-toplevel of cwd (or --cwd), repo = basename root. If not a git repo → no filter (show all).
+
+Let me write the jq filter:
+```
+select( (.cwd == $root) or (.cwd | startswith($root + "/")) or (.project == $repo) )
+```
+where project = .labels.musey_project.
+
+OK.
+
+Now: does `hc ls --label musey=1` include finished agents? Only live. Finished agents (state=finished) can be listed with --all. `musey ls` should maybe include finished ones so `musey results` works after an agent exits. I'll use `--all` and show state (live/finished). But --all includes the 22 hidden finished ones from other projects — filtered by musey=1 label, so only musey-started ones. Good. But those without labels are excluded. Fine.
+
+Hmm: does `hc ls --all --label musey=1` work? Yes, options combine.
+
+Let me use --all so completed agents remain visible.
+
+Now writing the code. Also need `usage` when no command given → print help, exit 0? Print help and exit 1? For no args, print help, exit 0 is friendlier. I'll exit 0.
+
+Also `musey --help` must exit 0 and list subcommands. ✓.
+
+Let me now write the file. I'll write it with apply_patch.
+
+One more: "musey new <名字>" path `~/Desktop/<repo>-wt-<名字>`. Desktop may not exist for some users → use $HOME/Desktop; if missing, error clearly. The task specifies ~/Desktop explicitly.
+
+Also `musey new` should print the path and the branch, and next steps (cd path; musey run ...).
+
+Let me write.
+
+Also need `--yes` semantics: where would confirmation be needed? e.g. `musey rm` (destructive) or `musey stop`. I'll use --yes to skip confirmation for `rm` (removing an agent record) and `new`? Hmm, rm only removes a finished terminal record — mild. But to give --yes a purpose: `musey rm` prompts "remove record of <name>? [y/N]" unless --yes or non-interactive. Also `musey stop` maybe not.
+
+Let me implement: `rm` prompts unless --yes or stdin not a tty (in which case proceed? no—non-tty means no prompt possible → proceed). Actually if not a tty, prompting reads from stdin → could hang. So: prompt only if [ -t 0 ] && [ "$YES" -eq 0 ]. Good.
+
+Let me write the script now.
+
+Regarding `hc read` on a non-existent name → error exit non-zero → our command should report "agent not found" clearly. hc's error message: let me not worry; print hc's stderr.
+
+Writing code:
+
+```bash
+#!/usr/bin/env bash
+# musey - terminal-first entry point for the Musey workbench.
+#
+# Zero dependencies: bash + macOS system tools + hc / codex / git.
+# Source is ASCII-only on purpose: macOS bash 3.2 corrupts multibyte literals
+# when the locale is zh_CN.UTF-8, so every Chinese string comes from data files
+# and is printed by external tools (sed/jq), never by bash itself.
+
+set -u
+set -o pipefail
+```
+
+Wait, `set -u` with `${1:-}` handling fine.
+
+Let me write out everything now.
+
+```bash
+PROG=musey
+SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SELF_DIR/.." && pwd)"
+TPL_DIR="$HOME/.config/herdr-core/templates"
+SKILL_DIR="$HOME/.codex/skills"
+JSON=0
+YES=0
+CWD_OPT=""
+```
+
+Functions... let me just write the file.
+
+For the repo of the current dir:
+```bash
+detect_root() {
+  local d="${CWD_OPT:-$PWD}"
+  git -C "$d" rev-parse --show-toplevel 2>/dev/null
+}
+```
+
+cmd_new:
+```bash
+cmd_new() {
+  local name="${1:-}"
+  [ -n "$name" ] || die "usage: musey new <name>"
+  local root; root=$(detect_root) || die "not a git repository: ${CWD_OPT:-$PWD}"
+  local repo; repo=$(basename "$root")
+  local safe; safe=$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '-')
+  local path="$HOME/Desktop/$repo-wt-$safe"
+  local branch="feat/$safe"
+  if [ -d "$path" ]; then
+    printf 'reused  path   : %s\n' "$path"
+    printf '        branch : %s\n' "$branch"
+    return 0
+  fi
+  if git -C "$root" worktree list --porcelain | grep -qx "branch refs/heads/$branch"; then
+    git -C "$root" worktree add "$path" "$branch" >/dev/null || die "worktree add failed"
+  else
+    git -C "$root" worktree add "$path" -b "$branch" >/dev/null || die "worktree add failed"
+  fi
+  ...
+}
+```
+Note `git worktree add` prints to stderr "Preparing worktree...". Fine.
+
+Also `grep -qx "branch refs/heads/$branch"` — branch contains '/' which is fine in grep.
+
+Edge: if branch exists but is checked out in another worktree → git errors → we die with message. Include git's output. Let me not redirect stderr so the user sees git's message.
+
+printf of path: ASCII.
+
+Output:
+```
+created  path   : /Users/csb/Desktop/musey-herdr-theme-wt-foo
+         branch : feat/foo
+next: cd /Users/... && musey run implement "..."
+```
+
+cmd_run details: repo label — use basename of detect_root of the run cwd, or basename of cwd if not a repo.
+
+Let me write everything now. Also the `--cwd` option should apply to run/new (working dir).
+
+For `run`, dir = CWD_OPT or PWD (must be an existing dir).
+
+Final code. Let me write it.
+
+Also for `musey run`, should I check the template exists? Yes, error clearly "unknown template".
+
+Also: append the RESULT instruction. I'll define:
+```
+RESULT_RULE="[extra] Do not run git add or git commit. When finished, the last line of your reply must be exactly: RESULT: DONE, or RESULT: BLOCKED followed by one short line explaining why."
+```
+
+Now writing.
+
+For cmd_watch sleep interval: 2s fixed. Add `--lines`? no.
+
+Let me write the file.
+codex
+环境和 `hc` 能力都摸清了。现在写 `bin/musey`。
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'hc kill musey-probe >/dev/null 2>&1; hc rm musey-probe >/dev/null 2>&1; echo cleaned; hc ls --label musey=1 --json' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+cleaned
+{"hidden_finished":0,"terminals":[]}
+
+Now write the script.
+2026-12-09T08:19:26.635468Z ERROR codex_core::tools::router: error=apply_patch verification failed: invalid hunk at line 149, 'map({name: .[0], group: .[1], description: (.[2] // "")})'' is not a valid hunk header. Valid hunk headers: '*** Add File: {path}', '*** Delete File: {path}', '*** Update File: {path}'
+The Add File patch requires each line prefixed with "+". My multi-line jq strings broke that (lines without +). I need every line to start with +. Let me write the file via a heredoc with `cat` instead? The instruction says use apply_patch to edit files. But for a long file with tricky content, apply_patch with all lines prefixed is fine — I just need to make sure continuation lines inside a heredoc/quoted jq string also get "+".
+
+Let me rewrite carefully, prefixing every line with +, and avoid multi-line jq strings inside (keep jq programs on single lines to reduce risk).
+
+Let me restructure the jq programs to single lines.
+
+Also I noticed some sloppy code in cmd_ls (a leftover weird jq no-op). Let me clean that up.
+
+Let me rewrite the whole file cleanly with single-line jq.
+
+For the templates JSON: put jq program on one line:
+`jq -R -s 'split("\n") | map(select(length > 0) | split("\t")) | map({name: .[0], group: .[1], description: (.[2] // "")})'`
+
+Fine as one line.
+
+For agent_json jq: one line (long but ok).
+
+For cmd_ls: simplify.
+
+Let me redo.
+
+Also `shift $(( ${#args[@]} > 0 ? 1 : 0 ))` — bash 3.2 supports arithmetic ternary in $(( )). Yes.
+
+Also `local` declarations inside a `while` loop in a function are fine.
+
+In cmd_ls I used `local rows` then `rows=$(agent_json)`. agent_json is a function that pipes; fine.
+
+Let me write the final file with apply_patch, all lines prefixed +.

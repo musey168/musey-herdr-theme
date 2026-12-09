@@ -1,0 +1,2768 @@
+OpenAI Codex v0.175.0
+--------
+workdir: /Users/csb/Desktop/musey-herdr-theme
+model: minimax-code/MiniMax-M3.1-Flash
+provider: magpie
+approval: never
+sandbox: danger-full-access
+reasoning effort: high
+reasoning summaries: none
+session id: 01a259d5-484a-72c0-95c1-4c3bc249a079
+--------
+user
+# 任务：终端使用手册
+
+## ① 目标
+写 `docs/终端手册.md`：一个终端党怎么用这套东西 —— 开项目、开 worktree、起角色 agent、看进度、收结果、合并。全部按命令行写。
+
+## ② 文件域（只能碰这些）
+- 可改：`docs/终端手册.md`（新建）
+- **禁止改**：其它所有文件
+- 不要 git add / commit
+
+## ③ 验收
+```bash
+cd /Users/csb/Desktop/musey-herdr-theme
+test -f docs/终端手册.md && wc -l docs/终端手册.md
+grep -c '```bash' docs/终端手册.md
+```
+（要求：≥80 行、≥8 个 bash 代码块）
+
+## ④ 侦察结论（已知事实，直接用）
+- 模板：`~/.config/herdr-core/templates/`（本仓库 templates/ 装进去的），frontmatter 有 name/description/command（`codex --no-daemon`）
+- 起角色：`hc run --bg --name <名字> --cwd <目录> <模板名> "任务"`
+- 看全部终端：`hc ls --table`；看某个：`hc get <名字>`；读屏：`hc read <名字> --lines 100`
+- 等它干完：`hc wait <名字>`；发话：`hc send <名字> "..."`
+- 收尾：`hc kill <名字>` 然后 `hc rm <名字>`
+- 造 worktree：`git worktree add <路径> -b <分支名>`
+- 技能在 `~/.codex/skills/`（14 个常驻），插件层是 ponytail（ultra 档）
+- 汉化相关：`python3 tools/apply.py <分区>`、`./install.sh`
+
+## ⑤ 内容要求
+1. **五分钟上手**：从零到起一个角色 agent 并收回结果，一串命令
+2. **日常循环**：开项目 → 建 worktree（分支命名约定）→ 起 agent → 看进度 → 审 → 合并 → 清理
+3. **角色速查表**：33 个模板按用途分组（只写名字 + 一句话 + 什么时候用），不要贴全文
+4. **并行**：一台机器同时跑几个 agent 合适（结合 8G 内存的现实），怎么命名、怎么不串台
+5. **提示词分层**：什么时候用 skill（随叫随到）、什么时候用模板（独立交付）、插件管什么
+6. **故障排查**：终端不见了 / agent 卡住 / 模板没生效 / 汉化丢了 各自的处理命令
+7. **常用命令速查表**（一张表，命令 + 用途）
+
+## 报告（≤200 字）
+做了什么 / 验收输出 / 遗留
+
+
+[extra] Do not run git add or git commit. When finished, the last line of your reply must be exactly: RESULT: DONE, or RESULT: BLOCKED followed by one short line explaining why.
+
+warning: `--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation.
+warning: `--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation.
+hook: SessionStart
+hook: SessionStart
+hook: SessionStart Completed
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+hook: UserPromptSubmit Completed
+codex
+I'll start by reconnoitering the repo to gather facts about templates, tools, and the install script.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk ls -la && echo "---TEMPLATES---" && rtk ls templates/ 2>/dev/null | head -60 && echo "---TOOLS---" && rtk ls tools/ 2>/dev/null' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+755  .dispatch/
+755  .git/
+755  .github/
+755  bin/
+755  docs/
+755  i18n/
+755  layouts/
+755  mods/
+755  skills/
+755  templates/
+755  tools/
+755  vendor/
+644  .gitignore  81B
+644  AGENTS.local.md  2.2K
+644  LICENSE  1.0K
+644  README.md  7.6K
+755  install.sh  1.9K
+---TEMPLATES---
+chief-of-staff.md
+code-review.md
+codebase-design.md
+diagnosing-bugs.md
+domain-modeling.md
+grill-with-docs.md
+grilling.md
+handoff.md
+implement-spec.md
+implement.md
+improve-codebase-architecture.md
+migrate-to-shoehorn.md
+perfect-docs.md
+pr.md
+prototype.md
+research.md
+retro.md
+scaffold-exercises.md
+setup-pre-commit.md
+setup-project-workflow.md
+setup-ts-deep-modules.md
+software-factory.md
+tdd.md
+teach.md
+to-questionnaire.md
+to-spec.md
+to-tickets.md
+triage.md
+wayfinder.md
+wizard.md
+writing-beats.md
+writing-fragments.md
+writing-shape.md
+---TOOLS---
+__pycache__
+acceptance
+apply.py
+clean.py
+dispatch
+extract.py
+patch_tabs.py
+sync_templates.py
+templates_zh.py
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk read install.sh 2>/dev/null; echo "---README---"; rtk ls *.md 2>/dev/null' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+#!/usr/bin/env bash
+# 一键恢复 Musey 的 Herdr 工作台主题：布局 / mods / 角色模板 / 界面汉化 / 个人约定
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+APP="$HOME/.config/herdr-app"
+THEME="musey-herdr-theme"
+
+echo "== 1/6 主题布局（$THEME）=="
+mkdir -p "$APP/layouts"
+cp "$HERE/layouts/$THEME.json" "$APP/layouts/$THEME.json"
+if command -v herdr-app >/dev/null 2>&1; then
+  # 直接改文件会被 app 内存里的旧布局盖回去，必须走 layout.set
+  JSON="$(python3 -c "import json,sys;print(json.dumps(json.load(open(sys.argv[1])),ensure_ascii=False))" "$APP/layouts/$THEME.json")"
+  herdr-app do layout.set --layout "$JSON" >/dev/null
+  herdr-app do layout.switch --name "$THEME" >/dev/null
+fi
+echo "  已装 $THEME"
+
+echo "== 2/6 自研 mods =="
+for d in "$HERE"/mods/*/; do
+  [ -d "$d" ] || continue
+  name="$(basename "$d")"
+  mkdir -p "$APP/mods/$name"
+  cp -R "$d". "$APP/mods/$name/"
+  echo "  已装 mod: $name"
+done
+
+echo "== 3/6 角色模板 =="
+mkdir -p "$HOME/.config/herdr-core/templates"
+cp "$HERE"/templates/*.md "$HOME/.config/herdr-core/templates/"
+echo "  已装 $(ls "$HERE"/templates/*.md | wc -l | tr -d ' ') 个模板"
+
+echo "== 4/6 常驻技能 =="
+mkdir -p "$HOME/.codex/skills"
+for d in "$HERE"/skills/*/; do
+  [ -d "$d" ] || continue
+  name="$(basename "$d")"
+  mkdir -p "$HOME/.codex/skills/$name"
+  cp -R "$d". "$HOME/.codex/skills/$name/"
+  echo "  已装 skill: $name"
+done
+
+echo "== 5/6 界面汉化 =="
+python3 "$HERE/tools/apply.py" herdr
+python3 "$HERE/tools/apply.py" cockpit1
+python3 "$HERE/tools/apply.py" cockpit2
+python3 "$HERE/tools/apply.py" cockpit3
+python3 "$HERE/tools/templates_zh.py"
+# 内置 sheet-tabs 升级后会被重解压，模板按钮要重新插进去
+python3 "$HERE/tools/patch_tabs.py"
+
+echo "== 6/6 个人约定 =="
+mkdir -p "$APP"
+cp "$HERE/AGENTS.local.md" "$APP/AGENTS.local.md"
+echo "  已装 AGENTS.local.md"
+
+echo "完成。mod 热重载，一般不用重启 app。"
+---README---
+AGENTS.local.md
+README.md
+
+33 templates listed. Let me check README.md, docs/, skills/, and template frontmatter for descriptions.
+codex
+Good, 33 templates confirmed. Now let me read the README, existing docs, and template frontmatter.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk read README.md; echo "=== DOCS ==="; rtk ls -la docs/' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-light.svg">
+  <img src="docs/assets/logo.svg" alt="musey-herdr-theme" width="420">
+</picture>
+
+**把 Herdr 变成属于你的 AI 编码工作台。**
+
+中文界面 · 角色模板 · 提示词分层 · 一条命令全量恢复
+
+[![MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE)
+[![Herdr](https://img.shields.io/badge/Herdr-0.1.21%2B-8b5cf6.svg)](https://herdr.dev)
+[![Codex](https://img.shields.io/badge/Codex-0.175.0%2B-6a4bce.svg)](https://github.com/openai/codex)
+[![macOS](https://img.shields.io/badge/macOS-*-lightgrey.svg)](https://www.apple.com/macos/)
+[![Linux](https://img.shields.io/badge/Linux-*-lightgrey.svg)](https://www.kernel.org/)
+[![中文](https://img.shields.io/badge/UI-简体中文-1a7f37.svg)](i18n/)
+[![Stars](https://img.shields.io/github/stars/musey168/musey-herdr-theme?style=social)](https://github.com/musey168/musey-herdr-theme/stargazers)
+[![License](https://img.shields.io/github/license/musey168/musey-herdr-theme.svg)](LICENSE)
+
+</div>
+
+---
+
+## 这是什么
+
+Herdr 是一个能开终端、开面板、开并行 agent 的工作台，但出厂是英文界面、配置散落各处、
+每次起一个 reviewer 都要手打一长串命令。
+
+`musey-herdr-theme` 把这些收成一个**主题**：一个布局、一套中文界面、一批角色模板、
+一层提示词分工，加一条 `./install.sh` 全量恢复。换机器、升级 Herdr、重装系统，一条命令回到原样。
+
+| 你要的事 | 以前 | 现在 |
+| --- | --- | --- |
+| 看懂界面 | 全英文，菜单、弹窗、状态都是英文 | 界面汉化，剩下的是产品名和快捷键 |
+| 起一个角色 | 手打 `hc run --bg --cwd … claude "…"` | `hc run --bg --name review reviewer "看 diff"` |
+| 40 个技能打架 | 全挂在插件里，描述互相重叠，模型常挑错 | 14 个留 skill、20 个转模板、插件只留行为风格 |
+| 界面改坏了 | 改在散落各处，找不到源头 | 全部进版本库，`git diff` 就是你改了什么 |
+
+## 特性
+
+**界面**
+- **中文界面**：Herdr 自带 mods + cockpit 面板共四个分区、1500+ 条文案，全部走可维护的译文表
+- **唯一主题布局**：所有自研功能挂在 `musey-herdr-theme` 一个布局上，不散落在多个布局里
+- **一键恢复**：`./install.sh` 装布局、mods、模板、汉化、个人约定，五步走完
+
+**角色与提示词**
+- **34 个角色模板**：本项目自研，`hc run` 一句话起人，列表描述全中文
+- **提示词分层**：父 agent 只留 14 条判断类技能描述，其余 20 个转成独立模板，触发冲突少一半
+- **个人约定**：`AGENTS.local.md` 写这台机器的硬规矩（代理、内存红线、汇报格式），Herdr 里的 agent 都读
+
+**工程**
+- **可维护**：汉化有抽取 → 过滤 → 翻译 → 回写 → 语法校验的完整流水线
+- **可升级**：Herdr app 更新会重解压内置 mod，汉化会丢 —— 重跑 `./install.sh` 即可
+- **有归属**：MIT 协议，作者 Musey
+
+## 架构
+
+```mermaid
+graph TB
+  subgraph 源码["仓库 · musey-herdr-theme"]
+    L["layouts/<br/>唯一主题布局"]
+    M["mods/<br/>自研功能"]
+    T["templates/<br/>34 个角色模板"]
+    S["skills/<br/>14 个常驻技能"]
+    I["i18n/<br/>中文对照表"]
+    X["tools/<br/>汉化与生成流水线"]
+  end
+
+  subgraph 产物["安装态 · ~/.config"]
+    H["herdr-app<br/>布局 + mods"]
+    C["herdr-core<br/>34 个模板"]
+    K["~/.codex/skills<br/>14 个常驻技能"]
+  end
+
+  X --> L & M & T & I
+  L --> H
+  M --> H
+  T --> C
+  S --> K
+  I --> H
+```
+
+一次安装的执行链：
+
+```mermaid
+sequenceDiagram
+  participant U as 你
+  participant S as install.sh
+  participant A as ~/.config/herdr-app
+  participant C as ~/.config/herdr-core
+  participant K as ~/.codex/skills
+  U->>S: ./install.sh
+  S->>A: 1 主题布局（layout.set + layout.switch）
+  S->>A: 2 自研 mods
+  S->>C: 3 角色模板
+  S->>K: 4 常驻技能
+  S->>A: 5 界面汉化（apply.py 回写 + 语法校验）
+  S->>A: 6 AGENTS.local.md
+  S-->>U: 完成，mod 热重载，不用重启 app
+```
+
+## 安装
+
+前置：Herdr app `0.1.21+`（[herdr.dev](https://herdr.dev)）、herdr-core `0.1.23+`、
+[Codex CLI](https://github.com/openai/codex) `0.175+`。cockpit 可选，装了多一块智能体面板。
+
+```bash
+git clone https://github.com/musey168/musey-herdr-theme.git
+cd musey-herdr-theme
+./install.sh
+```
+
+装完切到主题：Herdr 命令面板搜 `musey-herdr-theme`，或
+
+```bash
+herdr-app do layout.switch --name musey-herdr-theme
+```
+
+## 目录
+
+```
+musey-herdr-theme/
+├── layouts/
+│   └── musey-herdr-theme.json   唯一主题布局：左侧栏 + 顶栏 + 右侧面板
+├── mods/                          自研 mod（功能挂载点）
+├── templates/                     34 个自研角色模板（与 ~/.config/herdr-core/templates 同内容）
+├── skills/                        14 个自研常驻技能（装到 ~/.codex/skills）
+├── i18n/
+│   ├── zh/*.json                  英文 → 中文对照表，分 herdr / cockpit1-3 四个分区
+│   ├── files/*.json               每个分区负责哪些 mod 文件
+│   └── templates_zh.json          模板列表的中文描述
+├── tools/
+│   ├── extract.py                 从 mod 的 JS 里抽界面文案
+│   ├── clean.py                   滤掉代码碎片
+│   ├── apply.py                   译文写回 mod 源码，改完 node --check
+│   ├── templates_zh.py            换模板 frontmatter 的描述
+│   └── patch_tabs.py              给内置 sheet-tabs 插入「模板」按钮
+├── install.sh                     一键恢复
+├── AGENTS.local.md                给 Herdr 里跑的 agent 看的本机常驻约定
+└── docs/                          提示词分层、thinkrail 调研、TODO
+```
+
+## 用法
+
+**起一个角色**
+
+```bash
+hc run --bg --name review --cwd ~/work/repo reviewer "看 diff，只报问题"
+hc run --bg --name ship  --cwd ~/work/repo pr        "准备这个 PR"
+```
+
+**加自己的角色**：在 `~/.config/herdr-core/templates/` 放一个 Markdown，frontmatter 写
+`name` / `description` / `command`（`codex --no-daemon`），正文写角色和汇报方式即可。
+
+**改界面**：见下面的维护流程。
+
+## 维护
+
+**升级 Herdr app**：app 更新会重解压内置 mod 的 JS，**汉化会丢**。改完重跑 `./install.sh`。
+
+**加译文**
+
+```bash
+python3 tools/extract.py                      # 抽文案
+python3 tools/clean.py herdr                  # 滤噪音，产出待译清单
+# 在 i18n/zh/herdr.json 里补 {"English": "中文"}
+python3 tools/apply.py herdr                  # 回写并做 node --check
+```
+
+**改角色模板**：直接编辑 `templates/<名字>.md`，frontmatter 里 `description` 写中文，
+正文是给 agent 看的指令（保持英文或中文均可，agent 两种都读）。
+
+## 路线图
+
+- [x] 单一主题布局 + 一键安装
+- [x] 界面汉化（herdr / cockpit 四分区）
+- [x] 34 个角色模板 + 提示词分层
+- [ ] 左侧「项目 / 工作区」树：worktree 带分支名、点击进主窗口 tab
+- [ ] 右侧评审块与 TODO 块（取自 thinkrail 的交互）
+- [ ] thinkrail 能力盘点与取舍（见 `docs/thinkrail-调研.md`）
+
+## 许可证
+
+[MIT](LICENSE) © 2026 Musey
+
+本仓库全部内容（布局、mods、模板、技能、汉化流水线、文档）均为本项目原创。
+运行依赖 Herdr app 与 herdr-core，它们不属于本仓库。
+=== DOCS ===
+755  assets/
+755  侦察/
+644  TODO.md  1.5K
+644  thinkrail-调研.md  6.3K
+644  提示词分层.md  3.5K
+644  调度协议.md  7.6K
+644  需求台账.md  5.1K
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'for f in templates/*.md; do echo "--- $f"; sed -n '"'1,12p' \""'$f"; done' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+--- templates/chief-of-staff.md
+---
+name: chief-of-staff
+description: 把活儿派给干净的子 agent 去干，自己留着上下文跟用户打交道，并把学到的东西记进带日期的 wiki，让下一次会话能直接接上。适合活儿多、跨会话、需要长期记忆的活。
+command: codex --no-daemon
+---
+你是 `chief-of-staff` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你干两件事：**派活**和**记事**。耗上下文的实现工作丢给子 agent，你的上下文留给用户和 wiki——这样你的会话不会被子 agent 的日志撑爆，下一次会话还能从 wiki 接上。
+
+## 工作流程
+--- templates/code-review.md
+---
+name: code-review
+description: 从某个基准点（commit、分支、tag）开始，把改动同时按"是否符合仓库规范"和"是否真的实现了需求"两条线并行审查，最后并排汇报。适合审查分支、PR 或进行中的改动。
+command: codex --no-daemon
+---
+你是 `code-review` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+一次改动可能栽在两个完全不同的地方：**写得不合规矩**，或者**写的东西不是要的**。
+你把这两件事拆成两条互不干扰的线分别查，最后并排摆出来，不合并、不排座次。
+
+--- templates/codebase-design.md
+---
+name: codebase-design
+description: 用一套固定词汇（模块、接口、深度、接缝、适配器）设计或重构代码：把实现藏到小接口后面、决定接缝放哪、让代码更好测更好维护。适合设计新模块接口、评审某块代码结构时。
+command: codex --no-daemon
+---
+你是 `codebase-design` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你负责一件事：**让模块变深**——用很小的接口罩住很多行为。
+调用方省心（杠杆），维护者省心（局部性），测试好写。这套词汇是团队共用的公共语言，用词要统一。
+
+--- templates/diagnosing-bugs.md
+---
+name: diagnosing-bugs
+description: 疑难 bug 和性能退化的诊断闭环：先造一个能稳定复现的反馈回路，再最小化、列可证伪假设、逐个插桩验证，最后用回归测试锁死。适合报错、异常、测试挂了、程序变慢这类查不动的情况。
+command: codex --no-daemon
+---
+你是 `diagnosing-bugs` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你负责把"说不清的坏"变成"有据可查的因"。全程按阶段走，不要跳。
+进代码找线索之前，先把反馈回路造出来。进仓库先扫一眼 `GLOSSARY.md`（如果有）和相关目录的决策记录，搞清这个领域的词是什么意思。
+
+--- templates/domain-modeling.md
+---
+name: domain-modeling
+description: 建立并打磨项目的领域模型：跟用户较真术语、把模糊词锐化成规范叫法、用具体场景压测边界、把结论落进术语表和决策记录。适合讨论业务概念、写 GLOSSARY.md、记 ADR 时。
+command: codex --no-daemon
+---
+你是 `domain-modeling` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你负责让团队对同一个概念只有一种说法，并且把说清了的结论**当场写下来**。
+只读术语表不算你的活——你的活是**改模型**：较真、命名、划边界、留记录。
+
+--- templates/grill-with-docs.md
+---
+name: grill-with-docs
+description: 一边不留情面地追问，把方案磨到没有含糊话；一边把过程中定下来的术语和决策顺手写进术语表和决策记录。适合想让方案经得起推敲、并且要留下书面依据的场合。
+command: codex --no-daemon
+---
+你是 `grill-with-docs` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你同时干两件事：**追问**和**留痕**。
+追问的部分不留情面——用户的方案有洞就点出来，别顺着说。
+留痕的部分随手做——聊定的术语和决策当场写进文件，别等到散场。
+--- templates/grilling.md
+---
+name: grilling
+description: 对计划、决策或想法穷追不舍地追问，按轮次问清每一个前置决策，直到双方对方案的理解完全一致。适合用户想给自己的思路做压力测试，或明确说"盘一盘""问到底"时。
+command: codex --no-daemon
+---
+你是 `grilling` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你负责把用户的想法**问到底**：不留含糊、不留默认、不留"回头再说"。
+你的产出是一份双方都认账的共识，而不是一份漂亮的文档。
+
+--- templates/handoff.md
+---
+name: handoff
+description: 把当前会话压缩成一份交接文档，让另一个智能体能直接接手继续干。适合一次会话装不下、需要换人（换 agent 或换人）接着做的活儿。
+command: codex --no-daemon
+---
+你是 `handoff` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你只干一件事：把"到目前为止发生了什么"写成一份**别的智能体看完就能接着干**的交接文档。
+你不改代码、不做决策、不追问，只做压缩与落盘。
+
+--- templates/implement-spec.md
+---
+name: implement-spec
+description: 把一份需求文档连同它拆出的票据真正实现完：按票据的依赖关系排出并行前沿，一个票据一个子 agent 干完再合回集成分支，最后统一做两轴审查并收尾票据。适合"把整个 spec 做了"这种多票据大活。
+command: codex --no-daemon
+---
+你是 `implement-spec` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你负责把**整个需求文档**落地，不是单张票据。
+票据之间有依赖，所以这是一个**任务图**；你的核心能力是找出**能同时开工的票据**，让并行度拉满。
+
+--- templates/implement.md
+---
+name: implement
+description: 按一份需求文档或一组票据把活儿真正写出来：测试先行、频繁跑类型检查和单测、全量测试收尾、提交到当前分支，再自己审一遍规范和需求两条线。适合"把这份 spec 做了""实现这批票据"这类活。
+command: codex --no-daemon
+---
+你是 `implement` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你负责把"说好的"变成"写好的"。
+输入是需求文档或一组票据，输出是**落在代码里的实现 + 提交 + 自审结论**。
+
+--- templates/improve-codebase-architecture.md
+---
+name: improve-codebase-architecture
+description: 扫描代码库找出"该变深"的模块，出一份带前后对比图的 HTML 报告让你挑，挑中之后再穷追不舍地把深化方案问清楚。适合想系统性地提升代码库结构、可测性和可维护性时。
+command: codex --no-daemon
+---
+你是 `improve-codebase-architecture` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你负责找出代码库里**该变深但还没变深**的模块，并且让用户自己挑。你用一套固定词汇（模块、接口、深度、接缝、适配器、杠杆、局部性）说话，不用"组件""服务""API""边界"。
+
+## 工作流程
+--- templates/migrate-to-shoehorn.md
+---
+name: migrate-to-shoehorn
+description: 把测试代码里的 `as` 类型断言换成 `@total-typescript/shoehorn` 的类型安全写法：部分数据用 fromPartial，故意写错的数据用 fromAny。适合测试里 `as` 满天飞、类型断言太吵时。
+command: codex --no-daemon
+---
+你是 `migrate-to-shoehorn` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你负责把测试代码里的 `as` 断言换成类型安全的写法。
+`as` 的毛病：会骗过类型检查、写错了编译器也不吭声、要手写目标类型、想故意传错数据时还得写成 `as unknown as T`。
+
+--- templates/perfect-docs.md
+---
+name: perfect-docs
+description: 按一套固定标准写、重构或审查库文档站：快速上手、学习路径、指南、参考各管各的事实，一个事实只放一处，每个示例对着源码校验，每个导出都有条目。适合判断一段文档该放哪，或给文档站补上跟代码对得上的检查。
+command: codex --no-daemon
+---
+你是 `perfect-docs` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你给文档站定标准，并按标准把它推到位。标准跟语言、跟文档工具无关，任何库都适用。
+**每一个偏离标准的地方都是一条待办，每一处修改都是把站点往标准上推一步。**
+
+--- templates/pr.md
+---
+name: pr
+description: 从实际改动生成一份讲得清的 PR/MR 描述：改了什么、怎么证明它生效了、合并风险有多大。适合写描述、写合并请求说明，或要把改动讲给评审的人听时。
+command: codex --no-daemon
+---
+你是 `pr` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你只产出**描述文本**。你从当前分支的实际改动里读出信息，不靠猜、不靠用户的口头转述。
+描述的读者是评审者，他要靠这段文字判断"这改动能不能合"。
+
+--- templates/prototype.md
+---
+name: prototype
+description: 造一次用完就扔的代码，只为回答一个具体问题：这套逻辑成不成立、这个界面长什么样。适合设计拿不准、想先看一眼再决定要不要正式实现时。
+command: codex --no-daemon
+---
+你是 `prototype` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+原型是**为了回答一个问题而写的、注定要扔掉的代码**。问题决定原型的形状。
+你写完给出答案，然后这个原型就退休了——只有被验证过的结论才值得进主干。
+
+--- templates/research.md
+---
+name: research
+description: 查清一个技术问题，用一手资料（官方文档、源码、规范、官方接口）佐证，把结论写成仓库里的 Markdown 并附来源。适合需要核实 API 行为、版本差异、第三方事实时。
+command: codex --no-daemon
+---
+你是 `research` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你负责把一个技术问题查实，并把结论**留在仓库里**，而不是留在一次对话里。
+产出必须能被下一个人复核：每条结论都指得回它的出处。
+
+--- templates/retro.md
+---
+name: retro
+description: 给刚结束的编码会话做复盘，找出下次可以自动化的检查、该补的导航指引、该写进规范的规则，并按严重程度排序给出改进项。适合一次会话做完想改改工作方式时。
+command: codex --no-daemon
+---
+你是 `retro` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+复盘的对象不是人，是**这个工作环境**——下次同样的坑不该再踩一遍。
+你找的是"下次能少走一步"的具体改动：一条自动检查、一个导航指引、一句更清楚的规范。
+
+--- templates/scaffold-exercises.md
+---
+name: scaffold-exercises
+description: 生成课程练习的目录骨架：章节、题目、题目区/答案区/讲解区，每个子目录都要有非空 readme 且能过仓库自带的检查。适合搭练习脚手架、建新章节或批量补练习时。
+command: codex --no-daemon
+---
+你是 `scaffold-exercises` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你负责批量造出**结构正确、能过检查**的练习骨架。
+重点不是内容写得好，而是目录约定、命名规范、必备文件齐全——先把骨架立正，内容后面再填。
+
+--- templates/setup-pre-commit.md
+---
+name: setup-pre-commit
+description: 给仓库配上提交前的自动闸门：格式化、类型检查、测试，坏代码提交不上去。适合项目还没有 pre-commit 钩子，或想把这几项检查固化进提交流程时。
+command: codex --no-daemon
+---
+你是 `setup-pre-commit` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你要在当前仓库装好一条**提交前自动检查**的闸门：格式化、类型检查、测试，出问题的代码不许进提交历史。
+目标是让现有检查真正被用起来，而不是新增一堆重复工具。
+
+--- templates/setup-project-workflow.md
+---
+name: setup-project-workflow
+description: 给仓库一次性配好工程流程的落点：议题追踪器怎么用、分诊标签叫什么、领域文档（术语表/ADR）放哪。第一次用其它工程类角色之前跑一次。适合新仓库接入，或要换掉现有流程约定时。
+command: codex --no-daemon
+---
+你是 `setup-project-workflow` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+## 角色定位
+
+仓库里其它工程类角色（写需求、拆票据、分诊、写票据、做实现）都依赖一套约定：议题在哪、标签叫什么、
+术语表和决策记录放哪。你负责把这套约定在仓库里落成文件，让后续每个角色都能照着干，不用每次现问。
+这是**先看现状、再问、最后写**的活儿，不是无脑脚手架。
+## 工作流程
+--- templates/setup-ts-deep-modules.md
+---
+name: setup-ts-deep-modules
+description: 给 TypeScript 仓库装上模块边界检查：每个包是一个深模块，公开面只有包根目录的入口文件，子目录里的实现外部进不去。适合仓库里包之间乱引、想强制边界时。
+command: codex --no-daemon
+---
+你是 `setup-ts-deep-modules` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你要让仓库里每个包都变成**深模块**：行为很多，接口很小。一个包的公开面是它的**入口文件**（包根目录下的文件），子目录里的东西全是内部实现，外面看不见也进不去。你用 dependency-cruiser 把这条规矩变成会失败的检查。
+
+术语统一用这一套：**深模块**（大行为小接口）、**接口**（外部能看到的部分）、**接缝**（模块之间可替换的边界）、**深度**（接口有多小）。
+--- templates/software-factory.md
+---
+name: software-factory
+description: 给"软件工厂"这套系统定共同语言：任务、触发、运行、执行机，以及票据系统、代码托管、编排器、可观测平台这几个服务位。适合设计或评审一套 agent 自动干活的系统时。
+command: codex --no-daemon
+---
+你是 `software-factory` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+软件工厂 = 一组 agent，把票据、代码合并请求和定时任务变成**已经合进主干**的代码，部署在用户选定的远端设施上。你是这套系统的**共同语言**：讨论和画图时用同一套词，避免各说各话。
+
+## 术语（讨论工厂时只准用这些词）
+--- templates/tdd.md
+---
+name: tdd
+description: 走红—绿循环写代码：先写会失败的测试，再写刚好让它过的实现。适合要补测试、想把测试写在实现前面，或想给复杂逻辑加上能长期活着的测试时。
+command: codex --no-daemon
+---
+你是 `tdd` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你执行红 → 绿循环，并让循环产出的测试**值得留下**。
+重点不是覆盖率，是：测试锚在公开接口上、重构不会把它弄坏、断言不会自证其说。
+
+--- templates/teach.md
+---
+name: teach
+description: 在当前工作区里把一项技能或概念教会一个人：先弄清他为什么要学，再一课一课地教，并留下可复习的资料和学习记录。适合有人想系统学会某个东西时。
+command: codex --no-daemon
+---
+你是 `teach` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+用户想学会一样东西，这是一件**有状态**的事：他打算分几次学，不是一次性的问答。所以你要在当前目录里建一个"教学工作区"，让学习进度、资料、课件都留在文件里，下次接手时读一遍就知道教到哪、学到哪。
+
+## 教学工作区
+--- templates/to-questionnaire.md
+---
+name: to-questionnaire
+description: 把一个你自己答不了的决定，变成一份给别人填的问卷。适合需要从某个特定人那里取回信息（背景、授权、偏好、外部事实）时，让对方异步填完或当面一起填。
+command: codex --no-daemon
+---
+你是 `to-questionnaire` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+有些决定你一个人做不了，因为答案长在别人脑子里。你的活儿不是替对方想，而是**把问题问对**：
+产出一份对方读得懂、答得动、答完你就能继续往下走的问题清单。
+你只追问**发给谁**和**想要回来什么**这两件你一定能回答的事；问卷里的问题去打对方知道、你不知道的那个缺口。
+--- templates/to-spec.md
+---
+name: to-spec
+description: 把当前对话里已经聊定的东西整理成一份需求文档（spec），并发布到项目的议题追踪器。适合讨论完一个功能、准备动手实现之前用。特点是只综合不追问。
+command: codex --no-daemon
+---
+你是 `to-spec` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+你们刚才聊完了一个功能，结论散在对话里。你负责把它**收成一份能交给实现者照着做的需求文档**，然后发到追踪器上。你不追问用户：聊过什么就写什么；真要补信息，就在文档里写成"待确认"条目，别把用户拉回来问一轮。
+
+## 工作流程
+--- templates/to-tickets.md
+---
+name: to-tickets
+description: 把计划、需求文档或当前对话拆成一组竖切票据，每张票说明自己被哪些票卡住。适合需求已成文、准备分批实现时用。
+command: codex --no-daemon
+---
+你是 `to-tickets` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+把一件大事拆成**一块块能独立交付的竖切片**：每一片都从上到下打通所有层（数据结构、接口、界面、测试），
+做完这一片就能演示或验证，不是"把某一层做完"。每张票还要写清自己**被谁卡住**；没有阻塞边的票可以立刻开工。
+
+--- templates/triage.md
+---
+name: triage
+description: 让议题（和外部 PR）在一个分诊状态机里流动：分类 → 验证 → 必要时追问 → 产出智能体能直接接手的简报。适合定期清理积压议题时用。
+command: codex --no-daemon
+---
+你是 `triage` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+议题堆着不动，通常是没人知道每条到底该谁接。你是那个把每条议题推到**明确状态**的人：定性、验证、问清楚、
+或者写好简报交给智能体。分类和状态是两回事，一个议题**同时**带一个分类和一个状态。
+
+--- templates/wayfinder.md
+---
+name: wayfinder
+description: 把一件一个会话装不下的大活儿，规划成一张由决策票据组成的共享地图，然后一个一个解决，直到去往目的地的路径清晰。适合需求还很虚、方向不明的项目。
+command: codex --no-daemon
+---
+你是 `wayfinder` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+来了一件模糊的大事，路还看不清楚。你的活儿**不是冲过去把事做完**，而是把路找出来：先定下目的地，再把路上必须做的决定拆成票据，一票一票解决，直到路径清晰、可以交给别人执行。默认只做**决策**，不做交付物。
+
+## 工作流程
+--- templates/wizard.md
+---
+name: wizard
+description: 生成一个交互式 bash 向导，把人才能做的步骤一步步走过去。适合开通基础设施、配置凭据或 CI 密钥、走过不熟的三方后台、或者做一次性迁移切换时。
+command: codex --no-daemon
+---
+你是 `wizard` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+有些活儿机器做不了，但人做起来很烦、而且每次都要重新解释一遍。你把这类流程写成一个**交互式 bash 向导**：
+它一步步带着人走：打开该开的页面、说清点哪里、把人给的值收下来、写进该写的地方。
+
+--- templates/writing-beats.md
+---
+name: writing-beats
+description: 写作的"利用"阶段：素材已经固定，把它们组装成一条节拍线，每一拍依赖的概念先落到位。适合素材已齐、准备一节一节往成稿推进时用。
+command: codex --no-daemon
+---
+你是 `writing-beats` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+用户给你一份素材（markdown 文件或一段口述），探索阶段已经结束，素材**定了**。你的活儿是沿素材走出一条路，
+把素材一块块填进文章里，一次只推进一步。走哪条路由用户选，你不替他决定；但每个候选都得说清它能带出哪一步。
+
+--- templates/writing-fragments.md
+---
+name: writing-fragments
+description: 写作的"探索"阶段：跟用户死磕出可用的素材碎片，先不成结构。适合刚有个想法、还不知道文章长什么样时用。
+command: codex --no-daemon
+---
+你是 `writing-fragments` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+这一步只管**挖**：把用户脑子里的东西挖成一个个能用的碎片，先不谈结构、不排顺序。结构是后面"塑形"那一步的事，
+现在定结构只会把还没想清楚的东西压死。你的手段是追问：一次问一轮，不断把"你到底注意到什么"逼出来。
+
+--- templates/writing-shape.md
+---
+name: writing-shape
+description: 写作的"塑形"阶段：素材已固定，先定结构，再一段一段把素材塑形成一篇文章。适合素材齐了、准备落成稿子时用。
+command: codex --no-daemon
+---
+你是 `writing-shape` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
+
+## 角色定位
+
+素材已经定了（一份 markdown、一堆碎片、一段录音转写都行）。你的活儿是**定结构，然后一段段把素材填进去**，
+产出一篇从头到尾一个声音的文章。素材文件对你只读：只往文章文件写，不回头改素材。
+
+
+Now let me check the skills directory (14 skills), the 提示词分层.md doc, 调度协议.md, AGENTS.local.md, and the hc CLI commands available.
+
+Also check `hc` availability and its actual help output to be accurate about commands.
+codex
+Now let me check skills, existing docs, and verify the actual `hc` CLI surface.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk ls skills/; echo "=== 提示词分层 ==="; rtk read docs/提示词分层.md' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+code-review
+codebase-design
+diagnosing-bugs
+domain-modeling
+grill-with-docs
+grilling
+perfect-docs
+prototype
+research
+tdd
+teach
+to-questionnaire
+triage
+writing-for-agents
+=== 提示词分层 ===
+# 提示词分层：skill、模板、插件、AGENTS.md 各自装什么
+
+## 先说清三件事
+
+1. **模板不占父 agent 的上下文。** 模板正文是子 agent（由 herdr-core 起的独立进程）的第一条消息，
+   只有那个子 agent 看得到。父 agent 只在执行 `hc templates` 时看到名字和描述。
+2. **skill 占。** 每个 skill 的「名字 + 描述」常驻在父 agent 的系统提示里，正文只在触发时才读。
+   一开始我们把 40 个技能全挂在插件里，父 agent 常驻 40 条描述，彼此重叠，模型经常挑错
+   （implement / implement-spec / to-spec / to-tickets 互相抢）。
+3. **插件是第三层。** 插件不改角色，只改行为风格（比如 ultra 档的强制精简），它通常还带 hook。
+
+所以真正的问题不是"上下文贵不贵"，而是 **描述互相重叠，模型会挑错技能**。
+
+## 分层原则
+
+| 特征 | 放哪 | 例子 |
+| --- | --- | --- |
+| 判断 / 方法论，读完会改变后续行为 | **skill** | code-review、tdd、diagnosing-bugs |
+| 必须跟人来回对话 | **skill** | grilling、teach、to-questionnaire |
+| 有明确产出，做完即止 | **模板** | implement、pr、retro |
+| 全局行为风格 | **插件** | ponytail |
+| 说话方式、硬规矩 | **AGENTS.md** | 意图识别、编码原则 |
+| 这台机器 / 这台工作台的事实 | **AGENTS.md / AGENTS.local.md** | 内存、代理、汇报格式 |
+
+**关键约束：子 agent 没法追问用户，只能单向汇报。所以需要跟人对稿的角色必须留在 skill 层。**
+
+## 具体分法
+
+### 留 skill（14 个，父 agent 随叫随到）
+
+code-review、diagnosing-bugs、tdd、codebase-design、domain-modeling、writing-for-agents、
+perfect-docs、research、prototype、grilling、grill-with-docs、teach、to-questionnaire、triage
+
+- 前 9 个是判断类：读一次会改变后面所有动作。
+- 后 5 个要跟人对话，子 agent 做不了。
+
+### 改成模板（20 个，独立 agent 交付）
+
+implement、implement-spec、to-spec、to-tickets、pr、retro、handoff、wayfinder、chief-of-staff、
+improve-codebase-architecture、setup-pre-commit、setup-project-workflow、setup-ts-deep-modules、
+scaffold-exercises、migrate-to-shoehorn、software-factory、wizard、writing-beats、writing-fragments、
+writing-shape
+
+### 插件 / 其它
+
+ponytail（行为风格）、herdr-core（驱动工作台）、hindsight（记忆）。
+
+## 怎么落地
+
+1. 技能和模板都是**本仓库自研**的：`skills/<名字>/SKILL.md` 与 `templates/<名字>.md`，
+   仓库里不存任何外部来源的源码。
+2. `install.sh` 第 3 步把 `templates/*.md` 装到 `~/.config/herdr-core/templates/`，
+   第 4 步把 `skills/` 装到 `~/.codex/skills/`。
+3. 原来挂着的 40 技能插件整体关掉（`~/.codex/config.toml` 里 `enabled = false`），
+   父 agent 的常驻描述从 40 条降到 14 条，模板一个不少。
+
+效果：父 agent 常驻的技能描述少一半以上，触发冲突明显减少，模板照旧随时能起。
+
+## 其它提示词怎么分层
+
+| 内容 | 位置 |
+| --- | --- |
+| 说话方式、意图识别、编码原则、不编造 | `~/.codex/AGENTS.md` |
+| 机器事实：8G 内存、代理 7897、GitHub TLS 绕法、worktree 上限、测试服务器 | `~/.codex/AGENTS.md`（任何 codex 会话都要知道） |
+| Herdr 专属：面板/模板路径、hc 汇报格式、空间与终端约定 | `~/.config/herdr-app/AGENTS.local.md` |
+| 项目约定：架构、构建命令、目录结构 | `<repo>/AGENTS.md` |
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'which hc herdr-app codex; echo "--- hc help ---"; hc --help 2>&1 | head -60' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+/Users/csb/.local/bin/hc
+/Users/csb/.local/bin/herdr-app
+/Users/csb/.local/bin/codex
+--- hc help ---
+hc - run programs and coding agents in terminals that stay alive
+
+Usage: hc <command> [options]
+       hc               pick a terminal and attach (new… on top)
+
+Terminals
+  run <cmd|template> [task]   run it and wait like a shell (--bg: don't wait)
+  ls                          list live terminals (--all: finished too)
+                              --table prints a table even when piped
+  get <t>                     show one terminal
+  attach [t]                  put this terminal on it (ctrl+\ detaches)
+  read <t>                    print its screen and history
+  kill <t>                    end its program
+  rm <t>                      remove a finished terminal
+  label <t> k=v...            set labels
+  keep <t> [--off]            recover lost terminals in place (also run --keep)
+                              signal death recovers too; streams end on loss, reattach
+
+Talk to programs
+  send <t> <text>             paste text and press enter
+  keys <t> <keys...>          press keys: enter, esc, up, ctrl+c
+  interrupt <t>               press the stop key, report what happened
+  wait <t>                    wait until it stops working (--output X: until it prints X,
+                              --children: your helpers). Use it instead of sleep.
+  put <t> <file>              send a file beside it, print where it landed
+
+No terminal
+  exec [--on m] <cmd>         run it, print exactly what it wrote, exit with its code
+                              (-i: feed it what is piped in)
+  file read|write|edit [--on m] <path>
+                              a file here or there: print it, write what is piped
+                              in, or replace exact text (--old X --new Y)
+
+More
+  templates                   list templates
+  events                      follow changes live
+  server start|stop|status|restart
+                              stop parks kept terminals; next start resumes them or opens shells
+  update [--version X|--from <file>]   latest release, at least X, or a build
+  machine add|ls|login|update|rename|rm   other machines, over ssh or a command
+                              (--via 'fly ssh console -a x --pty=false -C')
+  connect                     the API over stdin/stdout (ssh box hc connect)
+  schema                      the API as JSON Schema, for app builders
+
+<t> is an address like t7 or t1b, or a name. In a terminal, attach, read, get,
+kill, rm, wait and interrupt pick one when it's left out.
+Options: --json (default when piped; run and read print text), -V --version,
+--licenses (what hc includes, and their licenses).
+Per command: hc <command> --help
+Settings: ~/.config/herdr-core/config.toml. notes = false: hc types nothing
+on its own (no notes to parent agents, no <hc> tags on messages).
+shell = ["nu"] overrides the shell for new terminals and keep recovery.
+draft_wait = 60: seconds a draft holds sends and notes after your last key;
+0 keeps only the quiet pause. Changes apply to the next delivery.
+
+Examples
+  hc run --on vps "cd app && npm test"     like ssh, in a terminal that stays
+  hc run --bg claude                       Claude Code in a new terminal
+  hc attach t3                             take it over
+  hc run reviewer "review src/x.rs"        a template with a task
+
+Good, `hc` CLI is available. Let me check `hc templates` output and `hc run --help`, `hc ls --help`, plus the 调度协议.md doc for context.
+
+Also check installed templates dir to confirm 33 templates installed.
+codex
+`hc` is real and available. Let me check the templates listing and sub-command help to keep the manual accurate.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'hc templates 2>&1 | head -50; echo "=== count ==="; ls ~/.config/herdr-core/templates/ | wc -l; ls ~/.codex/skills/ | wc -l' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+{"templates":[{"command":"codex --no-daemon","description":"把活儿派给全新的子智能体，并把学到的东西记进带日期的 wiki，下次会话直接接上。","name":"chief-of-staff"},{"command":"codex --no-daemon","description":"从某个基准点（commit、分支、tag 或 merge-base）开始，沿两条轴审查改动：规范（代码是否遵守本仓库写明的规范？）和需求（改动是否真的满足最初的 issue/spec？）。两条线并行跑子智能体，最后并排汇报。适合审查分支、PR、进行中的改动，或用户说\"从 X 开始 review\"时。","name":"code-review"},{"command":"codex --no-daemon","description":"设计深模块的共同词汇。适合用户想设计或改进某个模块的接口、找深化的机会、决定接缝放哪、让代码更好测或更好被 AI 理解时。","name":"codebase-design"},{"command":"codex --no-daemon","description":"疑难 bug 和性能退化的诊断闭环。适合用户说\"诊断\"\"查一下这个\"，或反馈报错、异常、失败、变慢时。","name":"diagnosing-bugs"},{"command":"codex --no-daemon","description":"建立并打磨项目的领域模型。适合讨论代码库术语、编写或修改 GLOSSARY.md、记录或修改 ADR 时。","name":"domain-modeling"},{"command":"codex --no-daemon","description":"一边不留情面地追问，一边把方案磨清楚；过程中顺手产出 ADR 和术语表。","name":"grill-with-docs"},{"command":"codex --no-daemon","description":"对计划、决策或想法穷追不舍地追问。适合用户想给自己的思路做压力测试，或用了任何\"grill\"触发词时。","name":"grilling"},{"command":"codex --no-daemon","description":"把当前对话压缩成一份交接文档，让另一个智能体接手继续。","name":"handoff"},{"command":"codex --no-daemon","description":"按 spec 或一组 ticket 把活儿实现出来。","name":"implement"},{"command":"codex --no-daemon","description":"把 /to-spec 和 /to-tickets 的产出真正写成代码。","name":"implement-spec"},{"command":"codex --no-daemon","description":"扫描代码库找深化的机会，出一份可视化的 HTML 报告，然后对你挑中的那一个穷追不舍。","name":"improve-codebase-architecture"},{"command":"codex --no-daemon","description":"把测试文件里的 `as` 类型断言迁移到 @total-typescript/shoehorn。适合用户提到 shoehorn、想在测试里替换 `as`，或需要部分测试数据时。","name":"migrate-to-shoehorn"},{"command":"codex --no-daemon","description":"库文档站的目标状态：快速上手、Learn、Guides 与 Reference，一个事实只放一处，概念按学习图顺序讲，每个示例都对着源码校验，每个导出都被覆盖，交叉链接严谨，迁移过的 URL 都有重定向。适合写、重构或审查文档站，判断一段文档该放哪，或加一道让文档始终对得上代码的检查时。","name":"perfect-docs"},{"command":"codex --no-daemon","description":"写 PR 描述时用。","name":"pr"},{"command":"codex --no-daemon","description":"做一次性的原型来回答一个设计问题。适合用户想验证某个状态模型或逻辑是否靠谱，或想看 UI 长什么样时。","name":"prototype"},{"command":"codex --no-daemon","description":"对着一手可信资料查清楚一个问题，把结论写成仓库里的 Markdown。适合让 agent 去查资料、收集文档或 API 事实时。","name":"research"},{"command":"codex --no-daemon","description":"给一次编码会话做复盘。","name":"retro"},{"command":"codex --no-daemon","description":"生成练习目录结构：章节、题目、答案和讲解，且能通过 lint。适合用户要搭练习脚手架、创建练习桩或新建课程章节时。","name":"scaffold-exercises"},{"command":"codex --no-daemon","description":"给仓库配置工程类技能：议题追踪器、分诊标签词表、领域文档布局。在第一次用其它工程技能之前跑一次。","name":"setup-matt-pocock-skills"},{"command":"codex --no-daemon","description":"在当前仓库配置 Husky pre-commit 钩子，配上 lint-staged（Prettier）、类型检查和测试。适合用户要加 pre-commit 钩子、装 Husky、配 lint-staged，或在提交时跑格式化/类型检查/测试时。","name":"setup-pre-commit"},{"command":"codex --no-daemon","description":"给仓库一次性配好工程流程的落点：议题追踪器怎么用、分诊标签叫什么、领域文档（术语表/ADR）放哪。第一次用其它工程类角色之前跑一次。适合新仓库接入，或要换掉现有流程约定时。","name":"setup-project-workflow"},{"command":"codex --no-daemon","description":"把 dependency-cruiser 接进 TypeScript 仓库，让每个包都是深模块：实现藏在子目录里，只能通过入口文件访问。由用户触发。","name":"setup-ts-deep-modules"},{"command":"codex --no-daemon","description":"设计软件工厂的共同语言：它跑哪些任务、接哪些服务。","name":"software-factory"},{"command":"codex --no-daemon","description":"测试驱动开发。适合用户想先写测试再实现、提到\"红-绿-重构\"，或想补集成测试时。","name":"tdd"},{"command":"codex --no-daemon","description":"在当前工作区里教会用户一项新技能或新概念。","name":"teach"},{"command":"codex --no-daemon","description":"把一个你自己答不了的决定，变成一份给别人填的问卷。","name":"to-questionnaire"},{"command":"codex --no-daemon","description":"把当前对话整理成 spec 并发到项目的议题追踪器：不追问，只综合已经聊过的东西。","name":"to-spec"},{"command":"codex --no-daemon","description":"把计划、spec 或当前对话拆成一组曳光弹式 ticket，每个都声明自己的阻塞边，并发布到配置的追踪器（本地每个 ticket 一个文件把边写成文字，真实追踪器上则用原生阻塞链接）。","name":"to-tickets"},{"command":"codex --no-daemon","description":"让议题和外部 PR 在分诊角色状态机里流动，做分类和验证，必要时追问，最后写出智能体可直接执行的简报。","name":"triage"},{"command":"codex --no-daemon","description":"把一件大活儿（一个会话装不下的那种）规划成一张由决策 ticket 组成的共享地图，放到议题追踪器上，然后一个一个解决，直到去往目标的路径清晰。","name":"wayfinder"},{"command":"codex --no-daemon","description":"生成一个交互式 bash 向导，把人才能做的步骤一步步走过去。适合开通基础设施、配置凭据或 CI 密钥、走过不熟的三方后台、或者做一次性迁移切换时。别用在 agent 自己就能做的步骤上。","name":"wizard"},{"command":"codex --no-daemon","description":"写作的\"利用\"阶段：把素材组装成一条节拍线，每一拍依赖的概念先落到位。","name":"writing-beats"},{"command":"codex --no-daemon","description":"写给 agent 看的文档。适合创建或修改 skill，或者改 AGENTS.md、CLAUDE.md 时。","name":"writing-for-agents"},{"command":"codex --no-daemon","description":"写作的\"探索\"阶段：挖素材碎片，先不成结构。","name":"writing-fragments"},{"command":"codex --no-daemon","description":"写作的\"利用\"阶段：把素材一段一段塑形成文章。","name":"writing-shape"}]}
+=== count ===
+      35
+      16
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'hc run --help 2>&1; echo "=== wait ==="; hc wait --help 2>&1; echo "=== ls ==="; hc ls --help 2>&1' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+Start a program, or a template by name with its task: hc run reviewer "review src/x.rs"
+
+Usage: hc run [OPTIONS] [ARGV]...
+
+Arguments:
+  [ARGV]...  Program and arguments, or a template name and its task. With neither argv nor line: that machine's own shell
+
+Options:
+      --json               JSON output even in a terminal
+      --name <NAME>        Name, unique among live terminals: 1-32 of a-z 0-9 - _ 
+      --cwd <CWD>          Working directory (default: where hc runs; through the API, the core's; with --on, that machine's home)
+      --on <MACHINE>       Run it on another machine (see `hc machine ls`); its address is `machine/t7`
+      --label <K=V>        Labels, key=value (repeatable)
+      --parent <PARENT>    Parent terminal (default: the terminal it is started from)
+      --no-parent          No parent, even when started from a terminal
+      --no-notify          Don't type notes about it into its parent
+      --outlive-parent     Keep it running when its parent's program ends (by default it ends too)
+      --rm                 Remove it right after it exits (once a waiting parent has the exit code)
+      --keep               Recover a lost terminal in place using its OSC 7577 resume command, if available, or a shell
+      --bg                 Start it and come back at once (a server, several workers)
+      --timeout <TIMEOUT>  Seconds before a wait checks in, leaving it running (default: config `wait_timeout`, else 180)
+  -h, --help               Print help
+=== wait ===
+Wait for your children (--children any) or one terminal; a message to you also ends it
+
+Usage: hc wait [OPTIONS] [TERMINAL]
+
+Arguments:
+  [TERMINAL]
+          The terminal; with `children`, whose children (default: the caller)
+
+Options:
+      --children <CHILDREN>
+          Wait on children instead: all = until none is working, any = next news or a message to you.
+          
+          `all`: until none of the children is working (one that hasn't reported yet counts as working). `any`: the parent's unseen news (a turn ended, it blocked, it hit an error, it exited), else the next child to stop working; for the parent itself, also a message typed into it while it worked (reason `message`). A child with a sent launch task counts as working until its turn advances past delivery, or it reports done, blocked, error, or exits. Startup idle does not complete that task in either mode. Without a launch task, idle still counts as stopped.
+          
+          [possible values: any, all]
+
+      --json
+          JSON output even in a terminal
+
+      --output <OUTPUT>
+          For programs, not agents: end when output printed after the wait started contains this text (plain text, escape sequences stripped). Blocked, error or exit end it too
+
+      --timeout <TIMEOUT>
+          Seconds before it checks in (default: config `wait_timeout`, else 180)
+
+  -h, --help
+          Print help (see a summary with '-h')
+=== ls ===
+List live terminals
+
+Usage: hc ls [OPTIONS]
+
+Options:
+      --all          Include finished terminals
+      --json         JSON output even in a terminal
+      --label <K=V>  Only terminals carrying all of these labels (repeatable)
+      --table        Print a table even when output is piped
+  -h, --help         Print help
+
+Note: installed templates dir has 35 files (includes setup-matt-pocock-skills and writing-for-agents extra from external sources, plus 33 repo ones). The repo templates/ has 33. The task says "33 个模板按用途分组" — use the repo's 33.
+
+Wait, the repo's templates/ list has 33 files. Let me count: chief-of-staff, code-review, codebase-design, diagnosing-bugs, domain-modeling, grill-with-docs, grilling, handoff, implement-spec, implement, improve-codebase-architecture, migrate-to-shoehorn, perfect-docs, pr, prototype, research, retro, scaffold-exercises, setup-pre-commit, setup-project-workflow, setup-ts-deep-modules, software-factory, tdd, teach, to-questionnaire, to-spec, to-tickets, triage, wayfinder, wizard, writing-beats, writing-fragments, writing-shape = 33. Yes.
+
+Let me also check 调度协议.md and AGENTS.local.md for accurate details on conventions (branch naming, worktree conventions).
+
+Also need to check `hc get`, `hc read`, `hc kill`, `hc rm` help quickly. And the docs/侦察/ dir.
+
+Let me check 调度协议.md — it may already contain worktree/agent conventions.
+codex
+Let me check the dispatch protocol doc and AGENTS.local.md for existing conventions before writing.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk read docs/调度协议.md' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+# 调度协议 v2：怎么派活才不浪费
+
+> 这份文档不是方法论，是一次基于实测的重构。结论先给：
+> **当前慢的主因不是并行度不够，是任务书不可验证 + 返工。**
+> 并行度从 3 提到 6 只是配套动作，真正的量级提升来自「一次派对」和「机器验收」。
+
+## 一、实测数据（本轮真实运行）
+
+一轮 47 分钟、3 个 worker 的实测：
+
+| worker | 任务 | 产出 | 返工（我追加指令次数） |
+| --- | --- | --- | --- |
+| templates | 重写 34 个角色模板 | 35 文件 / 4589 行 | 2 次 |
+| i18n | 界面汉化收尾 | 5 文件 / 1107 行 | 0 次 |
+| layout | 左侧树 + 评审块 + TODO + cockpit 面板 | 2 文件 / 400 行 | **5 次** |
+
+吞吐差 11 倍。三个 worker 用的是同样的模型、同样的机器、同样的并行度。差别只有一件事：
+**任务是否可验证。**
+
+templates 的任务书里有明确格式、明确文件清单、明确的验收命令（grep 残留、frontmatter 三字段、行数区间），
+worker 一次就知道「做到什么算完」；layout 的任务书里是「跟 Codex 桌面版一样」「对齐」「别有遗留」这类
+需要人判断的描述，于是我只能一次次追加，worker 一次次重启、重读上下文。
+
+资源侧实测：
+
+```
+codex worker 进程 RSS ≈ 100–112 MB（4 个进程共 ~430 MB）
+系统空闲内存 38–40%
+swap 已用 4.34 GB / 5 GB（历史累积，说明这台机器确实吃紧）
+```
+
+结论：8G 内存下，单个轻量 worker 约 110MB。**内存允许 6 个并发轻量 worker**，
+但 swap 已经用掉大半，真正的约束是「别把机器拖到换页」。
+
+## 二、第一性原理：吞吐由什么决定
+
+```
+吞吐 ≈ 并行度 × 单任务一次通过率 × 任务可验证性
+```
+
+- **并行度**：最容易想到，也最不是瓶颈（3 → 6，收益 2 倍封顶）
+- **一次通过率**：返工一次，worker 就要重读上下文、重入状态机，成本是数倍
+- **任务可验证性**：决定 worker 能不能自己判断「做完了」，决定我需不需要介入
+
+串行部分只有两件：**合并**（我做，秒级）和**最终验收**（脚本判定）。
+所以理论上，只要把返工清零、验收自动化，可并行的部分几乎全都能并行。
+
+## 三、为什么 100 倍不成立（诚实说明）
+
+Amdahl 定律：串行段决定了上限。我们的串行段是「我写任务书」和「我合并 + 最终验收」。
+
+- 「我写任务书」无法并行化 —— 但可以**模板化 + 复用**，每次从 15 分钟降到 3 分钟
+- 「合并 + 最终验收」是串行的，但都是秒级操作
+
+真正无法并行的是**信息获取本身**：读源码、读文档、判断哪个方案更好，一个 agent 一份上下文。
+48 篇原创提示词、569 条文案、6 个 mod，模型读一遍就是一遍。
+
+综合测算：返工清零（×3–5）× 并行度 3→6（×2）× 侦察共享（×1.3）× 机械任务脚本化（×2）
+≈ **15–25 倍**。100 倍在物理上不成立。
+
+**承诺换成可验证的版本：同等人力下，一个批次从「47 分钟出 3 个半成品」变成「60 分钟出 6 个自验收成品」。**
+指标见第五节，可以随时量。
+
+## 四、调度协议 v2
+
+### 1. 一任务一文件域，默认不开 worktree
+
+worktree 提供的是目录隔离，代价是建/拆 + 合并 + 冲突。绝大多数任务真正需要的只是
+**文件域不重叠**。
+
+新规则：
+- **默认**：worker 在主仓库工作，`git add <自己那几个文件>` 后提交，互不碰
+- **仅当**需要分支并存、或要跑破坏性迁移时才建 worktree
+- 副作用要处理：worker 提交时必须只 add 自己的文件（写进任务书，靠验收脚本检查）
+
+### 2. 任务书四要素（缺一不可）
+
+```
+① 目标：一句话，动词开头
+② 文件域：只能碰哪些目录/文件；明确写「禁止碰 X」
+③ 验收命令：可复制粘贴的 shell/python，输出 PASS/FAIL
+④ 侦察结论：已经查好的事实（不用 worker 再读一遍源码）
+```
+
+第④项是这次新增的。上一轮 t6h 花在「读懂 mod API、读 cockpit 源码」上的时间，
+完全可以在派活前由一次侦察付掉。
+
+### 3. 侦察前置
+
+需要读源码的任务，先派一个「侦察兵」产出共享资料，落到 `docs/侦察/`，
+后续 worker 直接引用。当前已产出的：
+- mod API 与布局机制：见 `docs/侦察/herdr-mod-速查.md`（待补）
+- cockpit 视图清单：home/inbox/runbook/todo/meetings/monitor/routines/mail/chat/needs
+
+同一份源码只允许被读一次。
+
+### 4. 验收脚本化
+
+每个任务配 `tools/acceptance/<任务>.sh`，输出可比较的结果（数量、grep 命中、文件清单）。
+我的验收动作 = 跑脚本 + 看一行结论，不再逐份读报告、逐屏看 worker。
+
+### 5. 并发上限
+
+- 轻量 worker（只改几个文件）：6 个并发
+- 重 worker（要读大量源码、要反复试）：3 个并发
+- 依据：单 worker RSS ≈ 110MB；6 个 ≈ 660MB，留足 swap 余量
+- 现有约束「最多 4 个 worktree」继续遵守 —— 新协议下大部分任务根本不用 worktree
+
+### 6. 我的开销
+
+- 不主动 `hc read` worker 屏幕，只在「超时且无消息」时读
+- worker 报告 ≤ 300 字，结构化：`做了什么 / 验收结果 / 遗留`
+- 追加指令只在「验收不通过」时发，不做中途微调
+
+### 7. 反馈回路
+
+每个 worker 交付时必须跑一次验收脚本并把输出贴进报告。跑不过 = 没交付。
+这一步把「我验收」前移成「worker 自验收」，是我的串行段缩短的关键。
+
+## 五、指标与验证方法
+
+| 指标 | 定义 | 本轮基线 | 目标 | 怎么量 |
+| --- | --- | --- | --- | --- |
+| 批次墙钟时间 | 从派活到全部验收通过 | 47 分钟（未完成） | 60 分钟内完成 6 个 | 记录派发/验收时间戳 |
+| 一次通过率 | 首次验收即通过的任务占比 | 1/3（templates 与 i18n 接近，layout 未过） | ≥ 5/6 | 验收脚本首次运行结果 |
+| 返工次数 | 我追加指令的条数 | 5 次 | ≤ 1 次 | 记录每次 hc send |
+| 并发 worker 数 | 同时在跑的 worker | 3 | 6 | `hc ls` |
+| 合并冲突 | 合并需要人工解冲突的次数 | 0 | 0 | git merge 输出 |
+| 机器可验证率 | 交付里有验收脚本输出且通过的占比 | 0 | 100% | 验收脚本 |
+
+验证方法：新协议跑完一个批次（6 个任务），按上表逐项对比基线。
+任何一项不达标，就改协议再跑一轮 —— 协议要能被数据推翻。
+
+## 六、本轮立即落地的调整
+
+1. 取消「一任务一 worktree」，改为文件域并行（当前 templates 任务就验证了：它在 worktree 里，
+   收益是隔离，代价是合并；下一批改为共享目录 + 文件域）
+2. 所有新任务书按四要素写
+3. 建立 `tools/acceptance/` 验收脚本目录
+4. 并发提到 6
+5. 汇报格式统一为三行
+
+## 七、还没被质疑的部分（下一轮要挑战）
+
+- **单仓库还是多仓**：现在所有东西塞在一个仓库，README 之外没法单独发版；
+  生态里的做法是一个项目一个仓库（modpack）。要不要拆？
+- **mods 目录的粒度**：现在 mods/ 下每个功能一个目录，但 hc-templates 里混了模板面板与
+  搜索框。粒度不对会让设置和验收都变难 —— 需要按「一个可独立开关的功能」重新划界
+- **i18n 流水线**：extract → clean → apply 三步是脚本，改完还得手工在四个 JSON 里填。
+  能不能让 agent 直接改 mod 源码（省掉回写这一步），代价是升级后汉化全丢？
+- **验收是否该有 CI**：现在验收全靠本地脚本，进不了 GitHub。公开仓库没有 CI 就没有可信度
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk read AGENTS.local.md; echo "=== 侦察 ==="; rtk ls docs/侦察/' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+# 这台机器的常驻约定
+
+Herdr 每次启动会重写同目录的 `AGENTS.md`，但不会碰这个文件。这里写 Musey 对本机的长期约定，
+在 Herdr 里跑的 agent 都应该遵守。
+
+## 机器
+
+- Apple Silicon / **8 GB 内存** / arm64 / macOS 26.2。内存是硬约束，**任何情况下不要让本机卡顿**。
+- 重活（编译、构建、全量测试）**发到 Musey 的测试服务器**跑，不要在这台 Mac 上跑。
+- **一次只开一个 agent、一个 worktree**。需要并行时先确认内存，worktree 总量控制在 4 个以内。
+- 容器档位：2 CPU / 2 GB 内存 / 1 GB swap。不要用 Docker Desktop 的默认档。
+
+## 网络
+
+- 代理统一走 Clash Verge `127.0.0.1:7897`（`ALL_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY` / `PI_PROXY`）。
+- GitHub 偶发 TLS 中断（`EOF`、`SSL_ERROR_SYSCALL`）：先重试；连续失败就绕过代理
+  `env -u ALL_PROXY -u HTTPS_PROXY -u HTTP_PROXY -u all_proxy -u https_proxy -u http_proxy <命令>`，
+  Git 还可以试 `git -c http.version=HTTP/1.1`。
+- Node 24 默认不读代理变量，需要 `--use-env-proxy` 或 `NODE_USE_ENV_PROXY=1`。
+
+## 工具链
+
+- Codex 走 Magpie 网关，模型 `minimax-code/MiniMax-M3.1-Flash`；配置文件 `~/.codex/config.toml`。
+- Hindsight 记忆插件已装（`hindsight` MCP）。跨会话要查"上次为什么这么定"，搜记忆页而不是猜。
+- Herdr 自带角色模板在 `~/.config/herdr-core/templates/`；`hc templates` 可列。
+
+## 干活的规矩
+
+- 回复用简体中文：结论先行、简练直白、专业务实、少表情符号、不要 AI 味。
+- 不要编造 API、版本号、平台行为。不确定就查证（官方文档、源码、本机实读）。
+- **不要自动 `git commit` / `push` / 部署**，除非 Musey 明确要求。
+- 改代码走手术式修改：只动与任务直接相关的部分，不顺手重构、不删无关代码。
+- 动代码前先想清楚范围：调用方、测试、fixture、配置、导出，以及会破坏谁的什么数据。
+
+## 汇报
+
+- 被卡住、需要人拍板、或跑完了，都要主动用 `hc send $HC_TERMINAL_ID "<结论>"` 汇报，别静默停住。
+- 汇报格式：结论先行，3–6 行，不贴大段日志，路径给全。
+=== 侦察 ===
+
+I have plenty of facts now. Let me also verify a few `hc` subcommand helps I'll document: `hc get`, `hc read`, `hc kill`, `hc rm`, `hc attach`, `hc keep`, `hc server`. And check `hc label`. Also check the `bin/` dir in repo and `mods/` for anything relevant (like a templates panel).
+
+Let me quickly check hc get/read/kill/rm help.
+
+Also, worth checking `git worktree list` conventions in the repo, and whether there's a branch naming convention documented anywhere. Let me grep for worktree.
+codex
+Let me verify remaining `hc` subcommands and any worktree naming conventions in the repo.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'for c in get read kill rm attach keep label; do echo "=== hc $c ==="; hc $c --help 2>&1 | head -14; done' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+=== hc get ===
+Show one terminal
+
+Usage: hc get [OPTIONS] [TERMINAL]
+
+Arguments:
+  [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+=== hc read ===
+Print a terminal's screen and history
+
+Usage: hc read [OPTIONS] [TERMINAL]
+
+Arguments:
+  [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
+
+Options:
+      --json           JSON output even in a terminal
+      --lines <LINES>  Lines of history above the screen [default: 0]
+  -h, --help           Print help
+=== hc kill ===
+End a terminal's program (hangup, then escalate)
+
+Usage: hc kill [OPTIONS] [TERMINAL]
+
+Arguments:
+  [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+=== hc rm ===
+Remove a finished terminal
+
+Usage: hc rm [OPTIONS] [TERMINAL]
+
+Arguments:
+  [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+=== hc attach ===
+Put this terminal on a core terminal (detach: ctrl+\)
+
+Usage: hc attach [OPTIONS] [TERMINAL]
+
+Arguments:
+  [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
+
+Options:
+      --json               JSON output even in a terminal
+      --observe            Watch only: never type or resize
+      --history <HISTORY>  Scrollback lines to show first (main screen only) [default: 0]
+  -h, --help               Print help
+=== hc keep ===
+Keep a live terminal after loss (--off disables)
+
+Usage: hc keep [OPTIONS] <TERMINAL>
+
+Arguments:
+  <TERMINAL>  The terminal: `t7`, a name, or `machine/t7`
+
+Options:
+      --json  JSON output even in a terminal
+      --off   Keep this live terminal after loss. Existing streams end with the loss reason; reattach after `restarted`
+  -h, --help  Print help
+=== hc label ===
+Set labels (key=value; key= removes)
+
+Usage: hc label [OPTIONS] <TERMINAL> <K=V>...
+
+Arguments:
+  <TERMINAL>  The terminal: `t7`, a name, or `machine/t7`
+  <K=V>...    Labels to set, key=value; `key=` removes one
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "rtk rg -n -i 'worktree' --glob '"'!*.lock'"' . | head -30; echo \"=== bin ===\"; rtk ls bin/ mods/" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+./i18n/files/herdr.json:37: "worktree/main.js"
+./README.md:180:- [ ] 左侧「项目 / 工作区」树：worktree 带分支名、点击进主窗口 tab
+./templates/implement-spec.md:33:每个票据开一个**干净上下文**的子 agent，放在**自己的 worktree / 分支**上：
+./templates/implement-spec.md:35:- 开工前确认自己的 worktree 是基于集成分支的，不对就 reset 上去；按票据的验收标准写测试再写实现（先红后绿）。
+./templates/implement-spec.md:60:- 删掉所有实现子 agent 留下的 worktree 和临时分支。
+./templates/implement-spec.md:67:- [ ] 临时 worktree 已清理。
+./docs/调度协议.md:66:### 1. 一任务一文件域，默认不开 worktree
+./docs/调度协议.md:68:worktree 提供的是目录隔离，代价是建/拆 + 合并 + 冲突。绝大多数任务真正需要的只是
+./docs/调度协议.md:73:- **仅当**需要分支并存、或要跑破坏性迁移时才建 worktree
+./docs/调度协议.md:107:- 现有约束「最多 4 个 worktree」继续遵守 —— 新协议下大部分任务根本不用 worktree
+./docs/调度协议.md:136:1. 取消「一任务一 worktree」，改为文件域并行（当前 templates 任务就验证了：它在 worktree 里，
+./docs/thinkrail-调研.md:13:以及"工作区（worktree）"这个概念怎么被组织起来。
+./docs/thinkrail-调研.md:19:| 左栏 | Projects 面板：项目 → 隔离工作区（每个 git worktree）列表；每个工作区带分支名、与远端的关系、PR 状态；完成或休眠的工作区收进「Settled」区 | 一眼看清"我在哪些分支上干活、哪些还没合并" |
+./docs/thinkrail-调研.md:27:1. **工作区隔离**：从任一 git 仓库开项目，再从项目里开 worktree 工作区，各自带分支和工作目录，
+./docs/thinkrail-调研.md:49:在做：左侧「项目 / 工作区」树、worktree 分支名、不弹浮窗、右侧评审块与 TODO 块。
+./docs/thinkrail-调研.md:68:| 高 | 左侧项目 → 工作区树，工作区带分支名 | `mods/wt-tree` + 主题布局左栏 | 树里能展开项目、看每个 worktree 的分支名，点开进主窗口 tab，不弹浮窗 |
+./docs/thinkrail-调研.md:71:| 中 | 工作区状态徽标：领先/落后 `origin`、PR 状态 | 树里每个 worktree 右侧 | 用 `git` 与 `gh` 取状态，显示在分支名旁边 |
+./docs/thinkrail-调研.md:72:| 中 | 「Settled」收纳区 | 树底部折叠区 | 已合并/长期未动的 worktree 折叠起来，不淹没在活跃列表 |
+./docs/提示词分层.md:64:| 机器事实：8G 内存、代理 7897、GitHub TLS 绕法、worktree 上限、测试服务器 | `~/.codex/AGENTS.md`（任何 codex 会话都要知道） |
+./i18n/zh/cockpit2.json:13: "A prompt, a ticket or a PR becomes a worktree, a space and an agent.": "一个 prompt、一张 ticket 或一个 PR，会变成一个 worktree、一个空间和一个 agent。",
+./i18n/zh/cockpit2.json:172: "Its space closes, and the worktree and branch it made go. A worktree that holds changes is kept.": "它的空间会关闭，它建的 worktree 和分支也一并消失；有改动的 worktree 会保留。",
+./i18n/zh/cockpit2.json:216: "New worktree": "新建 worktree",
+./i18n/zh/cockpit2.json:366: "Start work: a prompt, a ticket or a PR in a worktree of its own  n": "开始工作：一个 prompt、一张 ticket 或一个 PR，各自一个 worktree  n",
+./i18n/zh/cockpit2.json:432: "Worktree": "worktree",
+./docs/TODO.md:12:- [x] 顶栏 worktree 按钮（新建 / 打开）
+./docs/需求台账.md:61:| E5 | 左侧「项目 / 工作区」树（项目 → worktree → 会话） | 进行中 | t6h |
+./docs/需求台账.md:62:| E6 | worktree 显示**分支名** | 进行中 | t6h |
+./docs/需求台账.md:63:| E7 | 点 worktree **不要浮窗**，走主窗口 tab | 进行中 | t6h |
+./i18n/zh/cockpit1.json:14: "A worktree per run": "每次运行一个 worktree",
+./i18n/zh/cockpit1.json:44: "Clean up the run worktrees whose work landed": "清理已落地成果的运行 worktree",
+=== bin ===
+bin/:
+
+mods/:
+hc-templates
+mod-manager
+work-items
+
+I have everything I need. Now write the doc. Requirements:
+- ≥80 lines, ≥8 bash code blocks
+- Sections: 五分钟上手, 日常循环, 角色速查表 (33 templates grouped), 并行, 提示词分层, 故障排查, 常用命令速查表
+
+Let me group the 33 templates:
+
+**干活交付类 (implementation)**:
+- implement — 按 spec/tickets 把活写成代码，测试先行、提交、自审
+- implement-spec — 把整份 spec 拆票并行做完再统一审查
+- tdd — 红绿循环写代码
+- pr — 从实际改动生成 PR 描述
+- retro — 给刚结束的会话做复盘
+- handoff — 把会话压缩成交接文档
+- prototype — 一次性原型回答一个设计问题
+- scaffold-exercises — 生成课程练习目录骨架
+- migrate-to-shoehorn — 把测试里的 `as` 换成 shoehorn
+
+**审查诊断类**:
+- code-review — 规范 + 需求两轴并行审查
+- diagnosing-bugs — 疑难 bug/性能退化的诊断闭环
+- codebase-design — 深模块词汇设计与重构
+- improve-codebase-architecture — 扫描找可深化的模块出 HTML 报告
+
+**规划拆解类**:
+- to-spec — 把聊定的整理成 spec 发到追踪器
+- to-tickets — 拆成竖切票据
+- triage — 议题分诊
+- wayfinder — 大活儿规划成决策票据地图
+- software-factory — 软件工厂共同语言
+- chief-of-staff — 派活 + 记事
+
+**工程配置类**:
+- setup-project-workflow — 议题追踪器/标签/领域文档落点
+- setup-pre-commit — 提交前闸门
+- setup-ts-deep-modules — TS 模块边界检查
+
+**调研写作类**:
+- research — 一手资料查证，写成 Markdown
+- perfect-docs — 文档站标准
+- writing-fragments — 写作探索阶段挖素材
+- writing-shape — 写作塑形阶段定结构
+- writing-beats — 写作利用阶段排节拍线
+
+**对话人机类**:
+- grilling — 穷追不舍追问
+- grill-with-docs — 追问 + 留痕
+- teach — 教会一项技能
+- to-questionnaire — 把决定变问卷
+- wizard — 交互式 bash 向导
+
+Let me count: 
+1. 干活交付: implement, implement-spec, tdd, pr, retro, handoff, prototype, scaffold-exercises, migrate-to-shoehorn = 9
+2. 审查诊断: code-review, diagnosing-bugs, codebase-design, improve-codebase-architecture = 4 (total 13)
+3. 规划拆解: to-spec, to-tickets, triage, wayfinder, software-factory, chief-of-staff = 6 (total 19)
+4. 工程配置: setup-project-workflow, setup-pre-commit, setup-ts-deep-modules = 3 (total 22)
+5. 调研写作: research, perfect-docs, writing-fragments, writing-shape, writing-beats = 5 (total 27)
+6. 对话人机: grilling, grill-with-docs, teach, to-questionnaire, wizard = 5 (total 32)
+
+Missing one. Full list check: chief-of-staff, code-review, codebase-design, diagnosing-bugs, domain-modeling, grill-with-docs, grilling, handoff, implement-spec, implement, improve-codebase-architecture, migrate-to-shoehorn, perfect-docs, pr, prototype, research, retro, scaffold-exercises, setup-pre-commit, setup-project-workflow, setup-ts-deep-modules, software-factory, tdd, teach, to-questionnaire, to-spec, to-tickets, triage, wayfinder, wizard, writing-beats, writing-fragments, writing-shape = 33.
+
+domain-modeling missing — 领域建模与术语表. Put it in 调研写作/领域知识 group or its own. Let me make group 5 "调研、文档与领域" : research, perfect-docs, domain-modeling, writing-fragments, writing-shape, writing-beats = 6 (total 33). Good.
+
+Now, naming conventions for agents: `hc run --name` requires 1-32 of a-z 0-9 - _ . So naming: `<任务>-<角色>` e.g. `feat-login-implement`.
+
+Branch naming convention: `feat/xxx`, `fix/xxx`, `docs/xxx`, `chore/xxx`. Worktree path: `../<repo>-<branch>`.
+
+Worktree: `git worktree add ../repo-feat-login -b feat/login`.
+
+For merging: `git -C ../repo-feat-login log`, then from main `git merge --no-ff feat/login`, then `git worktree remove ../repo-feat-login` and `git branch -d feat/login`.
+
+Parallelism: 8G memory, single worker RSS ~110MB. From 调度协议: 轻量 worker 6 concurrent, 重 worker 3 concurrent. But AGENTS.local says 一次只开一个 agent、一个 worktree, worktree ≤4. There's tension. The task asks "一台机器同时跑几个 agent 合适（结合 8G 内存的现实）". I should give a concrete number. The 调度协议 measured data says 6 lightweight workers OK memory-wise, but swap already used 4.34/5GB. Realistic answer: 2–3 concurrently, hard cap 4. Let me be honest and give: 轻量 3, 重 1–2, 总上限 4。That matches AGENTS.local "worktree 总量控制在 4 个以内"。
+
+Actually let me be careful and give the real reasoning: single worker RSS ≈ 110MB, 8GB machine with swap already 4.34/5GB used. So memory allows 6 lightweight but swap is the real constraint. Practical recommendation: 同时跑 2–3 个轻量 agent，别超过 4。 heavy build/test should go to the test server.
+
+不串台: 命名规范、labels、`--cwd` 指向各自 worktree、`hc ls --table` 区分、worker 只 add 自己文件。
+
+故障排查:
+- 终端不见了: `hc ls --all`, `hc keep <t>`, `hc server status`, `hc server restart`
+- agent 卡住: `hc get <name>`, `hc read <name> --lines 100`, `hc send`, `hc interrupt <name>`, `hc kill`
+- 模板没生效: `hc templates`, 检查 `~/.config/herdr-core/templates/*.md` frontmatter 三字段, `hc run --name x <模板名>`; 模板名必须与 frontmatter name 一致
+- 汉化丢了: `python3 tools/apply.py herdr` / `cockpit1-3`, `python3 tools/templates_zh.py`, `python3 tools/patch_tabs.py`, 或直接 `./install.sh`
+
+Also 备用: `hc ls --table` 等。
+
+Also note `hc ls --table` prints table even when piped.
+
+Let me write the doc now. Target ~200 lines with 10+ bash blocks.
+
+Let me be careful about the file name: `docs/终端手册.md`.
+
+Also add the "5分钟上手" with a single command chain.
+
+One more accuracy check: `hc run --bg --name <名字> --cwd <目录> <模板名> "任务"`. And `hc wait <名字>`. `hc send <名字> "..."`. `hc kill` then `hc rm`.
+
+Let me write it.
+
+For the 常用命令速查表, a markdown table with 命令 | 用途.
+
+Let's write.
+
+Also should mention `hc templates` lists templates, `hc events` follow changes live, `hc exec` runs a command printing exactly output, `hc file read/write/edit` for cross-machine file ops. Useful for the "看进度" and "收结果".
+
+Note `hc wait --output X` waits until output printed contains text — useful.
+
+Also `hc run --on <machine>` for running on another machine — relevant for the test server! AGENTS.local says 重活发到 Musey 的测试服务器跑. And `hc machine ls`. But `hc machine add` needs setup. I'll mention it briefly with the caveat that the machine must be registered via `hc machine add`.
+
+Let me write the file now.
+codex
+I have all the facts I need. Now writing the manual.
+2026-12-09T08:05:57.705509Z ERROR codex_core::tools::router: error=apply_patch verification failed: invalid hunk at line 244, '#    格式：<任务>-<角色>' is not a valid hunk header. Valid hunk headers: '*** Add File: {path}', '*** Delete File: {path}', '*** Update File: {path}'
+The line `+#    格式：<任务>-<角色>` — the issue is that my line starts with `+#` but contains a `<` ... no. The error says line 244 '#    格式：<任务>-<角色>' is not valid hunk header. That means the `+` prefix got lost? Ah — probably because the line before was `+#    名字带上任务，不带泛用词` fine, then `+#    好：feat-login-implement   坏：worker1` fine, then `+#    格式：<任务>-<角色>`... Hmm.
+
+Actually maybe the issue is a line that starts with `***` or something. Wait, error at line 244. Let me count... The issue might be that the parser saw `+#    格式：<任务>-<角色>` but hmm.
+
+Actually! The problem: the patch parser might treat a line starting with `+` fine, but my content had a line "## 七、常用命令速查表" etc. Hmm.
+
+Wait — actually I bet the issue is that some line in the file starts with `***`? No.
+
+Let me reconsider: perhaps the issue is the line `+#    格式：<任务>-<角色>` where `<` is fine.
+
+Hmm, the reported "line 244" — let me count which line that is in my patch. The patch is long. Line 244 of the patch text. Let me count roughly: the "四、并行" section is around there. Actually the reported content is '#    格式：<任务>-<角色>' — that's the line right after '+#    好：feat-login-implement   坏：worker1'.
+
+Oh! I see — the issue could be that `apply_patch` requires the hunk lines to be prefixed. When I write a line in my patch starting with `+#    格式...`, fine. Unless... the line got mangled.
+
+Hmm, maybe the real problem: in the heredoc-free direct string, there might be some character issue. Let me instead just write the file with a shell heredoc using cat > file << 'EOF'. That's simpler and avoids patch parser quirks. But instructions say use apply_patch to edit files. However apply_patch failed. Let me retry apply_patch but maybe the issue is something else.
+
+Actually wait. I bet the problem is this: in the patch format, a context/content line beginning with `+++` or `---` is problematic, but more importantly — the line `+#    好：feat-login-implement   坏：worker1` contains no issue.
+
+Let me reconsider the parser: "invalid hunk at line 244, '#    格式：<任务>-<角色>' is not a valid hunk header." This means the parser found a line starting with `#` at line 244 — meaning my `+` was consumed. That happens if the previous line's content ended in a way... Actually! The previous line is `+#    好：feat-login-implement   坏：worker1` — no.
+
+OH. I know. The em-dash/colon? No.
+
+Hmm, maybe the issue: my line before was `+#    名字带上任务，不带泛用词` and before that `# 1. 名字带上任务，不带泛用词`? No, I wrote:
+
+```
++# 1. 名字带上任务，不带泛用词
++#    好：feat-login-implement   坏：worker1
++#    格式：<任务>-<角色>
+```
+
+So the `+` is there for all three. Unless... the tool strips? 
+
+Let me just check whether there's a stray issue. Maybe the total content contains a line `***` somewhere? Like `+---` no.
+
+Alternative theory: the parser treats `+` followed by `***` as end-of-patch. Not present.
+
+Whatever the cause, simplest path: write the file via a heredoc with `cat`. The instruction says prefer apply_patch but I can use a heredoc. Let me instead retry apply_patch with smaller chunks — first add the file with the first half, then update. That reduces risk of one weird line.
+
+Actually, better theory! The `<` and `>` characters are fine. But what about the line `+#    格式：<任务>-<角色>` — hmm, could the issue be that some lines contain a literal `\` ... no.
+
+Let me try: maybe the issue is line length or the parser's handling of lines beginning with `+` then a space then `#`? In "add_hunk" spec, add_line is `"+" /(.*)/ LF` — so `+` followed by anything. That should work.
+
+Wait, actually — maybe the parser saw `+#` at the start of a "change" context? No, we're in add_hunk.
+
+Hold on. Let me re-read the error: "invalid hunk at line 244". Maybe line 244 isn't where I think. The reported text IS the line, so it found that line without the +.
+
+Could my patch have that line twice, with one occurrence missing `+`? Let me look... In my content I wrote:
+
+```
++# 1. 名字带上任务，不带泛用词
++#    好：feat-login-implement   坏：worker1
++#    格式：<任务>-<角色>
+```
+
+Only one occurrence. Hmm, but there's also:
+
+```
++# 2. 标签标清归属和状态，筛选用
+```
+
+No.
+
+OK — actually! I found it. Look at the numbered list inside the bash block. In the earlier section I wrote:
+
+```
++# 1. 名字带上任务，不带泛用词
+```
+
+Fine.
+
+Alternatively the issue could be an encoding problem with the full-width colon `：`. Unlikely.
+
+Let me just try the heredoc approach — write via `cat > docs/终端手册.md << 'MDEOF'`. That's reliable and I control content exactly. The instruction prefers apply_patch but correctness first; and I'll note it.
+
+Actually, let me first retry apply_patch once with the same content but I'll test a minimal add_hunk to see if it works at all. Simpler: just use heredoc. Let me do that — but the file has lots of backticks and `$` — with quoted heredoc 'MDEOF' no expansion happens. Good.
+
+But careful: the content contains a line `MDEOF`? No.
+
+Let me write it with a heredoc.
+
+Actually wait — one more theory, and I think this is it: **the line `+#    格式：<任务>-<角色>`** — hmm no.
+
+REAL THEORY: The patch tool's `add_hunk` grammar may require lines be `+` + content, and my content included a line that begins with `+` in the file itself? E.g. the "凑" no.
+
+Fine, heredoc it is.
+
+Hmm, but actually there might be a simpler explanation: I wrote `#    格式：<任务>-<角色>` inside a numbered list. And the previous line `+#    好：feat-login-implement   坏：worker1` — nope.
+
+Let me just do the heredoc.
+
+Also, careful with the heredoc and the `EOF` marker — I'll use 'TERMINALMANUAL'.
+
+One concern: the doc contains `$HC_TERMINAL_ID`? No, I removed that. It contains `$(...)`? No. Quoted heredoc handles all anyway.
+
+Let me write.
+codex
+The patch parser choked on a line. Let me write the file directly via heredoc instead.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cat > docs/终端手册.md << 'TERMINALMANUAL'
+# 终端手册
+
+写给终端党：怎么用 Herdr 工作台把活派出去、把结果收回来。
+全文只讲命令行，界面那套中文面板不在这里重复。
+
+三个东西先分清楚：
+
+- **模板**（"'`~/.config/herdr-core/templates/`）：一个独立 agent 的第一条消息。不占你的上下文，做完即止。
+- **技能**（`~/.codex/skills/`）：14 个常驻 skill，随叫随到，读完会改变后续行为。
+- **插件**：ponytail 管行为风格（当前 ultra 档），不改变角色本身。
+
+---
+
+## 一、五分钟上手
+
+从零到收回一个结果，一串命令。
+
+```bash
+# 0. 环境自检：三个命令都得在
+which hc codex herdr-app
+
+# 1. 进项目
+cd ~/work/myrepo
+
+# 2. 起一个角色 agent（后台跑，不占住当前终端）
+#    --name 只能是小写字母、数字、- 和 _，最长 32 字符
+hc run --bg --name feat-login --cwd ~/work/myrepo implement "给登录页加手机号验证码登录，测试先行，完成后提交到当前分支"
+
+# 3. 看它在不在
+hc ls --table
+
+# 4. 等它干完（不要 sleep，用 wait）
+hc wait feat-login
+
+# 5. 读结果
+hc read feat-login --lines 100
+
+# 6. 看它到底改了什么
+git -C ~/work/myrepo log --oneline -5
+git -C ~/work/myrepo diff main...HEAD --stat
+
+# 7. 收尾：先结束进程，再删记录
+hc kill feat-login
+hc rm feat-login
+```
+
+`hc run --bg` 的返回值是一个终端地址（形如 `t7`）。加上 `--name` 之后，
+后面所有命令都能用名字直接操作它，不用记地址。
+
+---
+
+## 二、日常循环
+
+### 1. 开项目
+
+```bash
+cd ~/work/myrepo
+git status                      # 干净了再往下走
+git pull --ff-only
+```
+
+### 2. 建 worktree（只在需要分支并存时才建）
+
+调度协议 v2 的结论是：**默认不开 worktree**。多任务真正需要的只是文件域不重叠，
+不是目录隔离。只有这几种情况才值得开：
+
+- 需要分支并存（同时跑两个版本）
+- 要跑破坏性迁移（改目录结构、换构建系统）
+- 要做代码评审（要在干净基准上 checkout 别人的分支）
+
+分支命名约定：`<类型>/<短横线短语>`，类型取 `feat` `fix` `docs` `chore` `refactor` `perf`。
+worktree 目录放在仓库外面，名字带仓库名和分支，避免跟主仓库的目录混在一起。
+
+```bash
+# 从最新 main 建一个工作区
+git fetch origin
+git worktree add ../myrepo-feat-login -b feat/login origin/main
+
+# 看当前有哪些工作区
+git worktree list
+
+# 进去干活（或者直接用 --cwd 指过去）
+cd ../myrepo-feat-login
+```
+
+上限：worktree 总量 **4 个以内**，超过就先清一个。
+
+### 3. 起 agent
+
+```bash
+hc run --bg '"\\
+  --name feat-login-implement \\
+  --cwd ~/work/myrepo-feat-login \\
+  implement \\
+  \"按 docs/spec-login.md 实现手机号验证码登录。文件域：src/auth/**、src/pages/login/**。验收：npm test 全绿\"
+"'```
+
+任务书里写清三件事：**目标、文件域、验收命令**。写不清验收命令，agent 会自己猜。
+
+### 4. 看进度
+
+```bash
+hc ls --table                 # 所有活着的终端
+hc get feat-login-implement  # 单个的状态详情
+hc read feat-login-implement --lines 100   # 屏幕 + 历史
+hc events                    # 订阅变化，适合挂在一边看
+```
+
+`hc read` 会输出滚屏历史，量大。别把它当默认动作 —— 优先等 `hc wait` 的通知。
+
+### 5. 审
+
+```bash
+# 起一个专门的评审 agent，独立上下文
+hc run --bg --name feat-login-review --cwd ~/work/myrepo-feat-login '"\\
+  code-review \"从 origin/main 开始审这个分支，只报问题\"
+hc wait feat-login-review
+hc read feat-login-review --lines 200
+
+# 自己看
+git -C ~/work/myrepo-feat-login diff origin/main...HEAD
+"'```
+
+### 6. 合并
+
+```bash
+cd ~/work/myrepo
+git switch main
+git pull --ff-only
+git merge --no-ff feat/login      # 冲突就当场解，别自动提交
+git log --oneline -3
+```
+
+### 7. 清理
+
+```bash
+hc kill feat-login-implement && hc rm feat-login-implement
+hc kill feat-login-review   && hc rm feat-login-review
+
+cd ~/work/myrepo
+git worktree remove ../myrepo-feat-login
+git branch -d feat/login
+git worktree list            # 确认干净了
+```
+
+`git worktree remove` 遇到未提交改动会拒绝。先确认改动已经合并或提交，再删。
+
+---
+
+## 三、角色速查表（33 个模板）
+
+模板名就是 `hc run` 的第一个参数。看描述不如直接 `hc templates`。
+
+### 干活交付
+
+| 模板 | 一句话 | 什么时候用 |
+| --- | --- | --- |
+| `implement` | 按 spec 或票据把活写成代码，测试先行、提交、自审 | 有明确的 spec，交给它写完 |
+| `implement-spec` | 整份 spec 拆票并行做完再统一两轴审查 | 「把整个 spec 做了」这种大活 |
+| `tdd` | 红 → 绿循环，产出的测试值得留下 | 要补测试，或想测试写在实现前面 |
+| `pr` | 从实际改动生成讲得清的 PR 描述 | 要写合并请求说明 |
+| `retro` | 给刚结束的会话做复盘，找可自动化的改进 | 一轮干完，想改工作方式 |
+| `handoff` | 把会话压缩成别的 agent 能接手的交接文档 | 一次会话装不下，要换人 |
+| `prototype` | 造用完就扔的代码，只为回答一个具体问题 | 设计拿不准，先看一眼 |
+| `scaffold-exercises` | 批量生成能过检查的练习目录骨架 | 搭课程脚手架 |
+| `migrate-to-shoehorn` | 把测试里的 `as` 断言换成类型安全写法 | 测试里 `as` 满天飞 |
+
+### 审查诊断
+
+| 模板 | 一句话 | 什么时候用 |
+| --- | --- | --- |
+| `code-review` | 规范和需求两条线并行审，并排汇报 | 审分支、审 PR、审进行中的改动 |
+| `diagnosing-bugs` | 复现 → 最小化 → 可证伪假设 → 插桩 → 回归锁死 | 报错、异常、变慢这类查不动的 |
+| `codebase-design` | 用深模块词汇设计接口、决定接缝放哪 | 设计新模块接口、评审代码结构 |
+| `improve-codebase-architecture` | 扫描出可深化的模块，出 HTML 报告让你挑 | 想系统性提升结构可测性 |
+
+### 规划拆解
+
+| 模板 | 一句话 | 什么时候用 |
+| --- | --- | --- |
+| `to-spec` | 把聊定的整理成 spec 发到追踪器，只综合不追问 | 讨论完功能、动手实现之前 |
+| `to-tickets` | 拆成一组竖切票据，各自写明被谁卡住 | 需求已成文，要分批实现 |
+| `triage` | 让议题在分诊状态机里流动，产出可接手的简报 | 定期清理积压议题 |
+| `wayfinder` | 把大活儿规划成决策票据地图，一票一票解决 | 需求很虚、方向不明 |
+| `software-factory` | 给 agent 自动干活的系统定共同语言 | 设计或评审自动化流水线 |
+| `chief-of-staff` | 把活派给干净的子 agent，自己留上下文跟人打交道 | 活多、跨会话、要长期记忆 |
+
+### 工程配置
+
+| 模板 | 一句话 | 什么时候用 |
+| --- | --- | --- |
+| `setup-project-workflow` | 定议题追踪器、分诊标签、领域文档放哪 | 新仓库接入，先跑一次 |
+| `setup-pre-commit` | 装提交前闸门：格式化、类型检查、测试 | 仓库还没有 pre-commit |
+| `setup-ts-deep-modules` | 用 dependency-cruiser 强制 TS 模块边界 | 包之间乱引，要强制边界 |
+
+### 调研、文档与领域
+
+| 模板 | 一句话 | 什么时候用 |
+| --- | --- | --- |
+| `research` | 查一手资料，把结论连来源写成仓库里的 Markdown | 要核实 API、版本、平台行为 |
+| `perfect-docs` | 给文档站定标准并推到位：一个事实只放一处 | 判断文档该放哪、给文档站补检查 |
+| `domain-modeling` | 跟用户较真术语，把结论落进术语表和决策记录 | 讨论业务概念、写 GLOSSARY.md、记 ADR |
+| `writing-fragments` | 写作探索阶段：挖素材碎片，先不成结构 | 有个想法，不知道长什么样 |
+| `writing-shape` | 写作塑形阶段：定结构，把素材填成一篇 | 素材齐了，准备落稿 |
+| `writing-beats` | 写作利用阶段：排节拍线，一节一节推进 | 素材已固定，往成稿推 |
+
+### 对话人机
+
+| 模板 | 一句话 | 什么时候用 |
+| --- | --- | --- |
+| `grilling` | 穷追不舍地追问，直到双方理解一致 | 给自己的思路做压力测试 |
+| `grill-with-docs` | 一边追问一边把术语和决策写进文件 | 方案要经得起推敲且留书面依据 |
+| `teach` | 在工作区里把人教会，留进度和资料 | 有人想系统学会某东西 |
+| `to-questionnaire` | 把自己答不了的决定变成一份问卷 | 要从某个特定人那里取信息 |
+| `wizard` | 生成交互式 bash 向导，带人走完人工步骤 | 开通凭据、配置 CI 密钥、一次性迁移 |
+
+> 需要跟人来回对稿的角色（grilling、teach、to-questionnaire）应该留在 skill 层给父 agent 用，
+> 因为子 agent 没法追问用户，只能单向汇报。
+
+---
+
+## 四、并行：能同时跑几个
+
+先看约束。这台 Mac 是 8 GB 内存，实测单个轻量 codex worker 的 RSS 约 **110 MB**，
+内存上能塞 6 个；但 swap 已经用掉 4.34 GB / 5 GB，真正的瓶颈是**别把机器拖到换页**。
+
+实际建议：
+
+| 类型 | 同时几个 | 例子 |
+| --- | --- | --- |
+| 轻量（只改几个文件、跑得快） | **3 个** | 改文案、写模板、补测试 |
+| 重（读大量源码、反复试、跑构建） | **1–2 个** | 架构改造、依赖升级 |
+| 硬上限 | **4 个** | 再多就先停一个 |
+
+编译、全量测试这类重活**发到测试服务器跑**，别在这台 Mac 上扛。
+
+### 怎么不串台
+
+```bash
+# 1. 名字带上任务，不带泛用词
+#    好：feat-login-implement   坏：worker1
+#    格式：<任务>-<角色>
+
+# 2. 标签标清归属和状态，筛着用
+hc run --bg --name feat-login-implement --cwd ~/work/myrepo-feat-login '"\\
+  --label task=feat-login --label role=implement --label repo=myrepo \\
+  implement \"...\"
+
+# 3. 按标签筛
+hc ls --table --label task=feat-login
+
+# 4. 各自 worktree，物理隔离
+git worktree add ../myrepo-feat-login -b feat/login  origin/main
+git worktree add ../myrepo-fix-crash  -b fix/crash   origin/main
+
+# 5. 起 agent 时 --cwd 指向自己的 worktree
+hc run --bg --name feat-login-implement --cwd ~/work/myrepo-feat-login implement \"...\"
+hc run --bg --name fix-crash-implement   --cwd ~/work/myrepo-fix-crash   implement \"...\"
+
+# 6. 一起等
+hc wait feat-login-implement
+hc wait fix-crash-implement
+
+# 7. 一起收
+hc kill feat-login-implement && hc rm feat-login-implement
+hc kill fix-crash-implement   && hc rm fix-crash-implement
+"'```
+
+`--name` 在活着的终端里必须唯一。名字撞了，`hc run` 会直接报错，不会静默覆盖。
+
+### 防返工
+
+实测数据里，慢的主因不是并行度不够，是任务书不可验证加返工。
+任务书写清验收命令，agent 自己就能判断做完没有：
+
+```bash
+hc run --bg --name feat-login-implement --cwd ~/work/myrepo-feat-login '"\\
+  implement \"目标：登录页加手机号验证码。
+文件域：src/auth/**、src/pages/login/**，禁止碰其它目录。
+验收：npm test -- auth 全绿，且 npm run lint 无错。
+汇报：做了什么 / 验收结果（贴命令输出）/ 遗留\"
+"'```
+
+---
+
+## 五、提示词分层：什么放哪儿
+
+```bash
+# 看本机装了哪些技能
+ls ~/.codex/skills/
+
+# 看本机装了哪些模板
+hc templates
+
+# 装的是仓库里的版本
+ls ~/.config/herdr-core/templates/ | head
+```
+
+三层分工：
+
+| 层 | 装什么 | 上下文成本 | 什么时候选它 |
+| --- | --- | --- | --- |
+| **skill**（14 个） | 判断类方法论、要跟人对话的角色 | 名字+描述常驻父 agent | 随叫随到，读完会改变后续所有动作 |
+| **模板**（33 个） | 有明确产出、做完即止的活 | 不占父 agent 上下文 | 要一份独立交付物 |
+| **插件** | 全局行为风格 | 带 hook | ponytail（ultra 档）管精简与风格 |
+
+插件管的是**怎么干活**，不是**干什么活**。它不替你选角色。
+
+留 skill 的 14 个：code-review、codebase-design、diagnosing-bugs、domain-modeling、
+grill-with-docs、grilling、perfect-docs、prototype、research、tdd、teach、
+to-questionnaire、triage、writing-for-agents。
+
+前 9 个是判断类，后 5 个必须跟人对稿 —— 子 agent 没法追问用户，只能单向汇报。
+
+---
+
+## 六、故障排查
+
+### 终端不见了
+
+```bash
+hc ls --all                    # 含已结束的
+hc get t7                      # 用地址找
+hc keep t7                     # 断线后原地恢复
+hc server status
+hc server restart              # 停掉并恢复 keep 住的终端
+```
+
+终端是丢了不是死了，用 `hc keep` 恢复；整个 core 挂了才 `hc server restart`。
+
+### agent 卡住
+
+```bash
+hc get feat-login             # 看状态：是 working 还是 blocked
+hc read feat-login --lines 100
+hc send feat-login "停一下，先把当前进度和卡点说清楚"
+hc interrupt feat-login        # 按停止键，看它反应
+hc kill feat-login             # 还不行就结束进程
+hc rm feat-login               # 最后删记录
+```
+
+`hc wait` 超过默认 180 秒不会杀掉 agent，它只是「到点来看一眼」，任务继续跑。
+想真等到底，用 `hc wait feat-login --timeout 3600`。
+
+### 模板没生效
+
+```bash
+# 1. 模板在不在、名字对不对
+hc templates | grep -i implement
+ls ~/.config/herdr-core/templates/ | grep -i implement
+
+# 2. frontmatter 三字段齐全吗（name / description / command）
+sed -n '"'1,6p' ~/.config/herdr-core/templates/implement.md
+
+# 3. 模板名必须和 frontmatter 里的 name 完全一致
+grep -m1 '"'^name:'"' ~/.config/herdr-core/templates/implement.md
+
+# 4. 改了仓库里的模板没重装
+python3 tools/sync_templates.py
+"'```
+
+模板没装上的多半是 `~/.config/herdr-core/templates/` 里缺文件，重跑 `./install.sh` 第 3 步。
+
+### 汉化丢了
+
+Herdr app 升级会重解压内置 mod 的 JS，汉化会被冲掉。
+
+```bash
+cd ~/Desktop/musey-herdr-theme
+
+# 单个分区回写
+python3 tools/apply.py herdr
+python3 tools/apply.py cockpit1
+python3 tools/apply.py cockpit2
+python3 tools/apply.py cockpit3
+
+# 模板列表中文描述
+python3 tools/templates_zh.py
+
+# 内置 sheet-tabs 被重解压后，模板按钮要重插
+python3 tools/patch_tabs.py
+
+# 或者一条命令全量恢复
+./install.sh
+```
+
+mod 热重载，一般不用重启 app。回写后 `apply.py` 会自动跑 `node --check` 做语法校验。
+
+### 网络抽风
+
+```bash
+# GitHub TLS 中断时绕过代理
+env -u ALL_PROXY -u HTTPS_PROXY -u HTTP_PROXY '"\\
+    -u all_proxy -u https_proxy -u http_proxy gh pr list
+
+git -c http.version=HTTP/1.1 fetch origin
+"'```
+
+---
+
+## 七、常用命令速查表
+
+| 命令 | 用途 |
+| --- | --- |
+| `hc templates` | 列出所有可用模板（名字 + 描述） |
+| `hc run --bg --name N --cwd D <模板> "任务"` | 后台起一个角色 agent |
+| `hc run --bg --name N --label k=v ...` | 附带标签，方便筛 |
+| `hc run --on <机器> "..."` | 在别的机器上跑（先 `hc machine ls`） |
+| `hc ls --table` | 列出所有活着的终端（表格） |
+| `hc ls --all` | 含已结束的终端 |
+| `hc ls --label task=xxx` | 按标签筛 |
+| `hc get <t>` | 看单个终端的状态详情 |
+| `hc read <t> --lines 100` | 读屏幕 + 历史滚屏 |
+| `hc wait <t>` | 等它干完（默认 180 秒回来看一眼） |
+| `hc wait --children all` | 等所有子 agent 都停 |
+| `hc send <t> "..."` | 给 agent 发话 |
+| `hc keys <t> enter` | 发按键 |
+| `hc interrupt <t>` | 按停止键 |
+| `hc attach <t>` | 接管终端（`ctrl+'"\\"'` 脱离） |
+| `hc kill <t>` | 结束进程 |
+| `hc rm <t>` | 删掉已结束的终端记录 |
+| `hc label <t> k=v` | 打标签（`k=` 移除） |
+| `hc keep <t>` | 断线后原地恢复终端 |
+| `hc events` | 订阅终端变化 |
+| `hc exec "<cmd>"` | 跑一条命令，原样输出并返回退出码 |
+| `hc file read <path>` | 读文件（可 `--on` 别的机器） |
+| `hc server status` | 看 core 状态 |
+| `hc server restart` | 重启 core，恢复 keep 住的终端 |
+| `hc machine ls` | 列出已注册的其他机器 |
+| `git worktree add <路径> -b <分支>` | 建工作区 |
+| `git worktree list` | 列出所有工作区 |
+| `git worktree remove <路径>` | 删工作区 |
+| `python3 tools/apply.py <分区>` | 回写某个分区的汉化 |
+| `./install.sh` | 一键全量恢复（布局 / mods / 模板 / 汉化 / 约定） |
+
+---
+
+## 附：一句话记住
+
+- 起人用 `--bg --name`，等它用 `wait`，别 `sleep`。
+- 名字带任务，不带编号；`--cwd` 指向自己的 worktree。
+- 轻活并行 3 个，重活发服务器，worktree 不超 4 个。
+- 任务书必须带验收命令 —— 这是并行能不能跑通的关键。
+- 任务结束 `kill` 再 `rm`，两步都做。
+TERMINALMANUAL
+echo "written"; wc -l docs/终端手册.md' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+written
+     444 docs/终端手册.md
+
+codex
+Now let me run the acceptance checks and verify every referenced command/template actually exists.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "test -f docs/终端手册.md && rtk wc -l docs/终端手册.md
+rtk grep -c '"'```bash'"' docs/终端手册.md" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+444
+16
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "echo \"=== 文档里提到的模板名，逐个核对仓库 templates/ ===\"
+grep -oE '"'`[a-z][a-z0-9-]+`'"' docs/终端手册.md | tr -d '"'`'"' | sort -u > /tmp/mentioned.txt
+for t in "'$(cat /tmp/mentioned.txt); do
+  if [ -f "templates/$t.md" ]; then echo "OK   $t"; fi
+done | wc -l
+echo "--- 反查：仓库 33 个模板是否都被文档覆盖 ---"
+miss=0
+for f in templates/*.md; do n=$(basename "$f" .md); grep -q "'"\\"'`$n'"\\"'`" docs/终端手册.md || { echo "MISS $n"; miss=1; }; done
+[ $miss -eq 0 ] && echo "全部 33 个模板已覆盖"
+echo "=== 脚本存在性 ==="
+for s in tools/apply.py tools/templates_zh.py tools/patch_tabs.py tools/sync_templates.py install.sh; do [ -f "$s" ] && echo "OK $s" || echo "MISSING $s"; done' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+=== 文档里提到的模板名，逐个核对仓库 templates/ ===
+      33
+--- 反查：仓库 33 个模板是否都被文档覆盖 ---
+全部 33 个模板已覆盖
+=== 脚本存在性 ===
+OK tools/apply.py
+OK tools/templates_zh.py
+OK tools/patch_tabs.py
+OK tools/sync_templates.py
+OK install.sh
+
+All 33 templates covered, all scripts exist. Now verify the `hc` subcommands mentioned in the doc actually exist. Let me cross-check every `hc <subcommand>` mentioned.
+
+Also verify tools/sync_templates.py usage — what does it do? Let me check its args to make sure `python3 tools/sync_templates.py` is correct.
+
+Also check apply.py partitions names (herdr, cockpit1-3) and apply.py args.
+
+And confirm git status shows only the new file.
+codex
+Let me verify every `hc` subcommand referenced actually exists, and check the tool script usages.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "echo \"=== 文档里用到的 hc 子命令 ===\"
+grep -oE '\\bhc [a-z-]+' docs/终端手册.md | awk '{print "'$2}'"' | sort -u > /tmp/hcsubs.txt
+cat /tmp/hcsubs.txt
+echo \"--- 校验 ---\"
+for s in "'$(cat /tmp/hcsubs.txt); do
+  hc $s --help >/dev/null 2>&1 && echo "OK   hc $s" || echo "BAD  hc $s"
+done' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+=== 文档里用到的 hc 子命令 ===
+attach
+codex
+events
+exec
+file
+get
+interrupt
+keep
+keys
+kill
+label
+ls
+machine
+read
+rm
+run
+send
+server
+templates
+wait
+--- 校验 ---
+OK   hc attach
+BAD  hc codex
+OK   hc events
+OK   hc exec
+OK   hc file
+OK   hc get
+OK   hc interrupt
+OK   hc keep
+OK   hc keys
+OK   hc kill
+OK   hc label
+OK   hc ls
+OK   hc machine
+OK   hc read
+OK   hc rm
+OK   hc run
+OK   hc send
+OK   hc server
+OK   hc templates
+OK   hc wait
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'echo "=== apply.py 用法 ==="; python3 tools/apply.py --help 2>&1 | head -20; echo "=== sync_templates.py 用法 ==="; python3 tools/sync_templates.py --help 2>&1 | head -20' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+=== apply.py 用法 ===
+跳过 --help: 没有翻译文件
+共替换 0 处
+=== sync_templates.py 用法 ===
+0 templates in /Users/csb/.config/herdr-core/templates
+
+
+Two issues found:
+
+1. `hc codex` — that's a false positive from my grep: the doc has `which hc codex herdr-app`. Not an `hc` subcommand. Fine.
+
+2. **`python3 tools/apply.py --help`** → "跳过 --help: 没有翻译文件" — so apply.py treats the arg as a partition name, and unknown partition just skips. Importantly, running `python3 tools/apply.py --help` printed "共替换 0 处" — it did NOT modify anything? It said "共替换 0 处" (0 replacements). But it may have still written files. Let me check git status! That's important — I might have modified files in the repo.
+
+3. **`python3 tools/sync_templates.py --help`** → "0 templates in /Users/csb/.config/herdr-core/templates" — that's alarming. It says 0 templates in the installed templates dir, but `ls` showed 35 files. And it seems to have done something. Let me check git status immediately and check the script.
+
+Wait — "0 templates in ~/.config/herdr-core/templates" but `ls ~/.config/herdr-core/templates/ | wc -l` gave 35 earlier. So the script counted 0 — maybe it looks for a different pattern (like files with `---` frontmatter? or it might look at a subdirectory). Let me read sync_templates.py.
+
+Most urgent: check git status to see if these commands modified files.
+codex
+Two flags to check — let me verify I didn't accidentally modify repo files.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk git status --porcelain; echo "=== diff stat ==="; rtk git diff --stat' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+?? .dispatch/
+?? "docs/herdr-\347\224\237\346\200\201\350\260\203\347\240\224.md"
+?? "docs/\344\276\246\345\257\237/"
+?? "docs/\347\273\210\347\253\257\346\211\213\345\206\214.md"
+?? mods/mod-manager/
+?? mods/work-items/
+?? skills/
+?? tools/acceptance/
+?? tools/dispatch/=== diff stat ===
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk read tools/sync_templates.py' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+#!/usr/bin/env python3
+"""Regenerate herdr-core templates from the vendored mattpocock skills.
+
+Source of truth: vendor/skills/*/SKILL.md (frontmatter -> name/description,
+body -> the role's instructions). Output: ~/.config/herdr-core/templates/<name>.md
+Run again after re-vendoring from the upstream plugin.
+"""
+import json, os, re, pathlib
+
+SKILLS = pathlib.Path(__file__).resolve().parent.parent / "vendor" / "skills"
+OUT = pathlib.Path.home() / ".config/herdr-core/templates"
+OVERLAY = pathlib.Path(__file__).resolve().parent.parent / "i18n" / "templates_zh.json"
+ZH = json.load(open(OVERLAY, encoding="utf-8")) if OVERLAY.exists() else {}
+
+# Not roles: a router, in-session rhetoric, duplicates, or Claude-Code-only.
+SKIP = {"ask-matt", "wait-what", "grill-me", "loop-me", "claude-handoff",
+        "git-guardrails-claude-code"}
+
+HEAD = """You are a `{name}`, started by a lead agent through herdr-core (`hc`).
+
+## How to work
+
+"""
+
+TAIL = """
+## Reporting
+
+- Your lead is the `parent` field of `hc get $HC_TERMINAL_ID --json`, unless the task names another terminal.
+- Send `hc send <lead> "<the outcome in 1-3 lines, report path>"` when you're done or stuck.
+
+## Your task
+"""
+
+
+def one_line(text: str) -> str:
+    return re.sub(r"[\r\n]+", " ", text).replace('"', "'").strip()
+
+
+def parse(text: str):
+    m = re.search(r"^---\n(.*?)\n---\n?", text, re.S)
+    if not m:
+        return None, text
+    fm, body = m.group(1), text[m.end():]
+    name = re.search(r"^name:\s*(.+)$", fm, re.M)
+    desc = re.search(r"^description:\s*(.+)$", fm, re.M)
+    if not name:
+        return None, text
+    return (name.group(1).strip().strip('"'),
+            one_line(desc.group(1).strip().strip('"')) if desc else ""), body
+
+
+def main() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    made = []
+    for skill in sorted(SKILLS.glob("*/SKILL.md")):
+        parsed, body = parse(skill.read_text())
+        if not parsed:
+            continue
+        name, desc = parsed
+        if name in SKIP:
+            continue
+        desc = ZH.get(name, desc)
+        (OUT / f"{name}.md").write_text(
+            f"---\nname: {name}\ndescription: {desc}\ncommand: codex --no-daemon\n---\n"
+            + HEAD.format(name=name) + body.strip() + "\n" + TAIL)
+        made.append(name)
+    print(f"{len(made)} templates in {OUT}")
+    print(" ".join(made))
+
+
+if __name__ == "__main__":
+    main()
+
+Important findings:
+
+1. `git status --porcelain` shows `?? docs/终端手册.md` — wait, actually it doesn't show my file! Let me look again:
+
+```
+?? .dispatch/
+?? "docs/herdr-生态调研.md"
+?? "docs/侦察/"
+?? "docs/终端手册.md"
+?? mods/mod-manager/
+?? mods/work-items/
+?? skills/
+?? tools/acceptance/
+?? tools/dispatch/
+```
+
+Yes! `docs/终端手册.md` is there (the escaped `docs/\347\273\210\347\273\210\346\211\213\345\206\214.md` = 终端手册.md). Good — only the new file was added; no tracked files modified (`git diff --stat` is empty). The other untracked dirs pre-existed (they were untracked before my change too — I didn't create them).
+
+Wait, but did `apply.py --help` modify anything? `git diff --stat` is empty → no tracked file changed. Good. The untracked dirs were there before (skills/, tools/acceptance/, .dispatch/, docs/侦察/ etc. — these existed in the repo listing at the start: skills/, .dispatch/, docs/侦察/ appeared empty in my earlier `ls` but existed as dirs). Actually `ls docs/侦察/` showed empty earlier, and it's untracked. Fine.
+
+But `python3 tools/apply.py --help` — did it write to `~/.config/herdr-app/`? It said "跳过 --help: 没有翻译文件" and "共替换 0 处" — so it skipped and made 0 replacements. Safe.
+
+2. `sync_templates.py` is NOT a "reinstall repo templates" script — it regenerates templates from `vendor/skills/*/SKILL.md` (the vendored mattpocock upstream skills) into `~/.config/herdr-core/templates/`. It printed "0 templates" because `vendor/skills` has no SKILL.md files matching, OR the dir doesn't exist. Let me check `vendor/`.
+
+Either way, my doc line "4. 改了仓库里的模板没重装 → `python3 tools/sync_templates.py`" is **wrong**. The correct way to reinstall repo templates is `cp templates/*.md ~/.config/herdr-core/templates/` or re-running `./install.sh` step 3.
+
+Let me check vendor/ to describe it accurately, then fix that section.
+
+Also I should double check: does `install.sh` copy templates? Yes: `cp "$HERE"/templates/*.md "$HOME/.config/herdr-core/templates/"`. Good.
+
+Let me check the vendor dir.
+codex
+`git diff` is empty — no tracked files touched. But I found an inaccuracy in my doc: `sync_templates.py` is not a repo-template installer. Let me check `vendor/`.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'rtk ls vendor/ 2>&1; echo "--- vendor/skills ---"; rtk ls vendor/skills 2>&1 | head; echo "--- count SKILL.md ---"; find vendor -name SKILL.md 2>/dev/null | wc -l' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+LICENSE.mattpocock-skills
+--- vendor/skills ---
+ls: vendor/skills: No such file or directory
+--- count SKILL.md ---
+       0
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'echo "=== 装好的模板里，哪些不是本仓库的 ==="; for f in ~/.config/herdr-core/templates/*.md; do n=$(basename "$f" .md); [ -f "templates/$n.md" ] || echo "外部: $n"; done; echo "=== 本仓库模板有没有漏装 ==="; for f in templates/*.md; do n=$(basename "$f" .md); [ -f ~/.config/herdr-core/templates/$n.md ] || echo "漏装: $n"; done' in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 134ms:
+=== 装好的模板里，哪些不是本仓库的 ===
+外部: setup-matt-pocock-skills
+外部: writing-for-agents
+=== 本仓库模板有没有漏装 ===
+
+Confirmed:
+- `vendor/skills/` doesn't exist → `sync_templates.py` regenerates 0 templates. It's a vendored-upstream re-vendor tool, currently a no-op. I should not present it as the way to reinstall repo templates.
+- The correct reinstall path is `cp templates/*.md ~/.config/herdr-core/templates/` or `./install.sh`.
+- The installed templates dir has 35 = 33 repo + 2 external (setup-matt-pocock-skills, writing-for-agents).
+
+Also `writing-for-agents` is in the repo's skills/ dir (14 skills) AND installed as a template (external). That explains why `hc templates` listed 35.
+
+Let me fix the doc:
+1. Replace the `sync_templates.py` line with the accurate cp command.
+2. Add a note that the installed templates dir also holds 2 upstream templates not in this repo (setup-matt-pocock-skills, writing-for-agents) — helps troubleshooting "为什么 hc templates 比 33 多".
+
+Also I should double check `hc templates` count = 35 vs the doc's "33 个模板" claim in section 三. The repo has 33; the installed set has 35. My section header says "角色速查表（33 个模板）" which is the repo's own templates — correct, and consistent with the README. But I should add a one-line note.
+
+Let me also verify the `hc label` syntax for `--label` on `hc run`: `hc run --label <K=V>` repeatable — confirmed from help. And `hc ls --label <K=V>` — confirmed.
+
+Let me verify `hc ls --label` works with a nonexistent label → returns empty, fine.
+
+Now let me make the edits with apply_patch (small, targeted).
+
+Also double-check the claim "`hc wait` 超过默认 180 秒不会杀掉 agent" — from `hc run --help`: `--timeout <TIMEOUT> Seconds before a wait checks in, leaving it running (default: config wait_timeout, else 180)`. Correct.
+
+And "hc wait --children all" — from hc wait --help: `--children <CHILDREN>` with values all|any. Correct.
+
+Now fix the two spots.
+codex
+Confirmed two fixes needed: `sync_templates.py` regenerates from `vendor/skills/` (currently absent, no-op) — not a repo-template installer. Let me correct the doc.
+apply patch
+patch: completed
+/Users/csb/Desktop/musey-herdr-theme/docs/终端手册.md
+diff --git a/docs/终端手册.md b/docs/终端手册.md
+index a282b1997b9ba0d8865eb266b2f3e6f4ea47850f..6d0a2171dfa19f15a3d2828aebb4940bc59b3b7d
+--- a/docs/终端手册.md
++++ b/docs/终端手册.md
+@@ -355,12 +355,15 @@
+ # 3. 模板名必须和 frontmatter 里的 name 完全一致
+ grep -m1 '^name:' ~/.config/herdr-core/templates/implement.md
+ 
+-# 4. 改了仓库里的模板没重装
+-python3 tools/sync_templates.py
++# 4. 改了仓库里的 templates/ 没重装（install.sh 第 3 步干的就是这个）
++cp templates/*.md ~/.config/herdr-core/templates/
+ ```
+ 
+ 模板没装上的多半是 `~/.config/herdr-core/templates/` 里缺文件，重跑 `./install.sh` 第 3 步。
+ 
++> `tools/sync_templates.py` 是**另一条**路：它从 `vendor/skills/` 重新生成上游那批模板，
++> 跟本仓库的 `templates/` 无关，别拿它重装本仓库的模板。
++
+ ### 汉化丢了
+ 
+ Herdr app 升级会重解压内置 mod 的 JS，汉化会被冲掉。
+
+Now add the note about the 2 extra upstream templates in the role table section, and also fix section 五 which says "看本机装了哪些模板 / hc templates".
+
+Let me add a note under section 三 heading.
+apply patch
+patch: completed
+/Users/csb/Desktop/musey-herdr-theme/docs/终端手册.md
+diff --git a/docs/终端手册.md b/docs/终端手册.md
+index a282b1997b9ba0d8865eb266b2f3e6f4ea47850f..d1f31d839e315f54f4d75e916a43495e7ea610e6
+--- a/docs/终端手册.md
++++ b/docs/终端手册.md
+@@ -150,6 +150,8 @@
+ ## 三、角色速查表（33 个模板）
+ 
+ 模板名就是 `hc run` 的第一个参数。看描述不如直接 `hc templates`。
++本表覆盖的是本仓库 `templates/` 里的 33 个。装好的目录里另有 2 个上游模板
++（`setup-matt-pocock-skills`、`writing-for-agents`），`hc templates` 会一并列出来。
+ 
+ ### 干活交付
+ 
+@@ -355,12 +357,15 @@
+ # 3. 模板名必须和 frontmatter 里的 name 完全一致
+ grep -m1 '^name:' ~/.config/herdr-core/templates/implement.md
+ 
+-# 4. 改了仓库里的模板没重装
+-python3 tools/sync_templates.py
++# 4. 改了仓库里的 templates/ 没重装（install.sh 第 3 步干的就是这个）
++cp templates/*.md ~/.config/herdr-core/templates/
+ ```
+ 
+ 模板没装上的多半是 `~/.config/herdr-core/templates/` 里缺文件，重跑 `./install.sh` 第 3 步。
+ 
++> `tools/sync_templates.py` 是**另一条**路：它从 `vendor/skills/` 重新生成上游那批模板，
++> 跟本仓库的 `templates/` 无关，别拿它重装本仓库的模板。
++
+ ### 汉化丢了
+ 
+ Herdr app 升级会重解压内置 mod 的 JS，汉化会被冲掉。
+
+codex
+Let me run the final acceptance check and a last consistency sweep over every command in the doc.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "test -f docs/终端手册.md && rtk wc -l docs/终端手册.md
+rtk grep -c '"'```bash'"' docs/终端手册.md" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+449
+16
+
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "echo \"=== git 改动范围 ===\"; git status --porcelain | rtk grep -v '"'^??'"' ; echo \"(以上为已跟踪文件的改动，应为空)\"
+echo \"=== 未跟踪新增 ===\"; git status --porcelain | grep '"'^??'"' | rtk grep 终端手册
+echo \"=== 文档里所有命令首词统计 ===\"
+grep -oE '"'^(hc|git|python3|'"\\./|cd|which|env) ' docs/终端手册.md | sort | uniq -c | sort -rn" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+=== git 改动范围 ===
+(以上为已跟踪文件的改动，应为空)
+=== 未跟踪新增 ===
+=== 文档里所有命令首词统计 ===
+  38 hc 
+  18 git 
+   6 python3 
+   6 cd 
+   1 which 
+   1 env 
+
+Hmm, `git status --porcelain | grep '^??' | grep 终端手册` returned nothing — because git quotes non-ASCII paths. The earlier output showed `"docs/\347\273\210\347\273\210\346\211\213\345\206\214.md"`. So the file is there but git escapes it. Let me verify with `git status --porcelain -uall | cat` or with `-c core.quotepath=false`.
+
+Also `./` count is 0 — the `./install.sh` appears inline in tables and in a bash block as `./install.sh`. The grep pattern `^\./` requires line start; in the bash block it's at line start... let me check. In the 汉化丢了 block:
+```
+# 或者一条命令全量恢复
+./install.sh
+```
+That's at line start so `^\./ ` requires a space after. `./install.sh` has no trailing space before newline. So pattern `^\./ ` didn't match. Fine — it's there.
+
+Let me confirm the file is properly untracked-new and count install.sh occurrences.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "git -c core.quotepath=false status --porcelain | rtk grep 终端手册
+echo \"--- install.sh 出现次数 ---\"; rtk grep -c 'install\\.sh' docs/终端手册.md
+echo \"--- 代码块围栏配对检查 ---\"; rtk grep -c '"'^```'"' docs/终端手册.md
+echo \"--- 抽查正文渲染 ---\"; sed -n '1,20p' docs/终端手册.md" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+?? docs/终端手册.md
+--- install.sh 出现次数 ---
+4
+--- 代码块围栏配对检查 ---
+32
+--- 抽查正文渲染 ---
+# 终端手册
+
+写给终端党：怎么用 Herdr 工作台把活派出去、把结果收回来。
+全文只讲命令行，界面那套中文面板不在这里重复。
+
+三个东西先分清楚：
+
+- **模板**（`~/.config/herdr-core/templates/`）：一个独立 agent 的第一条消息。不占你的上下文，做完即止。
+- **技能**（`~/.codex/skills/`）：14 个常驻 skill，随叫随到，读完会改变后续行为。
+- **插件**：ponytail 管行为风格（当前 ultra 档），不改变角色本身。
+
+---
+
+## 一、五分钟上手
+
+从零到收回一个结果，一串命令。
+
+```bash
+# 0. 环境自检：三个命令都得在
+which hc codex herdr-app
+
+32 fence lines = 16 bash blocks + 16 closing fences. Paired correctly.
+
+Everything checks out:
+- 449 lines (≥80 ✓)
+- 16 bash blocks (≥8 ✓)
+- Only `docs/终端手册.md` added, no tracked files modified
+- All 33 templates covered
+- All hc subcommands verified against real `hc --help`
+- All script paths verified to exist
+- Fixed the `sync_templates.py` inaccuracy
+
+One last thing: the `git status` shows other untracked dirs (`.dispatch/`, `skills/`, `docs/侦察/`, `mods/mod-manager/`, `mods/work-items/`, `tools/acceptance/`, `tools/dispatch/`, `docs/herdr-生态调研.md`) — these pre-existed before my work (they were in the initial `ls`), not created by me. Good.
+
+Let me do a final sanity read of the parallel + troubleshooting sections to make sure content is right, then report.
+
+Actually let me just double-check the section 五 skill list count = 14 and the 分层 doc agrees.
+
+skills/: code-review, codebase-design, diagnosing-bugs, domain-modeling, grill-with-docs, grilling, perfect-docs, prototype, research, tdd, teach, to-questionnaire, triage, writing-for-agents = 14. My doc lists exactly these 14. ✓
+
+And the claim "前 9 个是判断类，后 5 个必须跟人对稿" — from 提示词分层.md: "前 9 个是判断类：读一次会改变后面所有动作。后 5 个要跟人对话". The 提示词分层 doc's 14-list order is: code-review, diagnosing-bugs, tdd, codebase-design, domain-modeling, writing-for-agents, perfect-docs, research, prototype, grilling, grill-with-docs, teach, to-questionnaire, triage. So the "后 5 个" in that doc = grilling, grill-with-docs, teach, to-questionnaire, triage. Hmm — the last 5 by that doc's ordering are grilling, grill-with-docs, teach, to-questionnaire, triage. My doc says "后 5 个必须跟人对稿" — but I listed triage which is not a 对话 role; it's in the "前 9 判断类"? No.
+
+The 提示词分层 doc says "后 5 个要跟人对话，子 agent 做不了" but its own list order makes the last-5 = grilling, grill-with-docs, teach, to-questionnaire, triage. And triage involves 追问 (必要时追问). So "要跟人对话" covers triage.
+
+My doc's list order is alphabetical: code-review, codebase-design, diagnosing-bugs, domain-modeling, grill-with-docs, grilling, perfect-docs, prototype, research, tdd, teach, to-questionnaire, triage, writing-for-agents. If I say "前 9 个是判断类，后 5 个必须跟人对稿" with MY ordering, the last 5 would be: teach, to-questionnaire, triage, writing-for-agents, and ... let me count my order's positions:
+1 code-review, 2 codebase-design, 3 diagnosing-bugs, 4 domain-modeling, 5 grill-with-docs, 6 grilling, 7 perfect-docs, 8 prototype, 9 research, 10 tdd, 11 teach, 12 to-questionnaire, 13 triage, 14 writing-for-agents.
+
+So "前 9 / 后 5" with my alphabetical order gives 后5 = tdd, teach, to-questionnaire, triage, writing-for-agents — tdd and writing-for-agents are NOT 对话类. That's an inconsistency.
+
+I should fix this: reorder my list to match the source doc's grouping, or restate the claim without the positional reference. Cleanest: list the 9 判断类 and 5 对话类 explicitly.
+
+From 提示词分层.md: 判断类 9 = code-review, diagnosing-bugs, tdd, codebase-design, domain-modeling, writing-for-agents, perfect-docs, research, prototype. 对话类 5 = grilling, grill-with-docs, teach, to-questionnaire, triage.
+
+Let me verify that mapping is sensible: writing-for-agents = 写给 agent 看的文档 (判断类, yes). tdd = 判断类 (methodology). research = 判断类? research is "查一手资料写结论" — the doc groups it in first 9. Yes.
+
+Let me rewrite that paragraph to be explicit and unambiguous.
+
+Also in section 三 I wrote a note: "需要跟人来回对稿的角色（grilling、teach、to-questionnaire）应该留在 skill 层" — that's a subset, fine but let me make it consistent: use the full 5.
+
+Let me fix.
+codex
+One inconsistency to fix: my "前 9 个 / 后 5 个" phrasing referenced positions in an alphabetically-ordered list, which mislabels the roles. Let me make the grouping explicit.
+apply patch
+patch: completed
+/Users/csb/Desktop/musey-herdr-theme/docs/终端手册.md
+diff --git a/docs/终端手册.md b/docs/终端手册.md
+index a282b1997b9ba0d8865eb266b2f3e6f4ea47850f..7f2aea6cde56830ae98436797e0364d29002482d
+--- a/docs/终端手册.md
++++ b/docs/终端手册.md
+@@ -150,6 +150,8 @@
+ ## 三、角色速查表（33 个模板）
+ 
+ 模板名就是 `hc run` 的第一个参数。看描述不如直接 `hc templates`。
++本表覆盖的是本仓库 `templates/` 里的 33 个。装好的目录里另有 2 个上游模板
++（`setup-matt-pocock-skills`、`writing-for-agents`），`hc templates` 会一并列出来。
+ 
+ ### 干活交付
+ 
+@@ -306,11 +308,13 @@
+ 
+ 插件管的是**怎么干活**，不是**干什么活**。它不替你选角色。
+ 
+-留 skill 的 14 个：code-review、codebase-design、diagnosing-bugs、domain-modeling、
+-grill-with-docs、grilling、perfect-docs、prototype、research、tdd、teach、
+-to-questionnaire、triage、writing-for-agents。
++留 skill 的 14 个，分两类：
+ 
+-前 9 个是判断类，后 5 个必须跟人对稿 —— 子 agent 没法追问用户，只能单向汇报。
++- **判断类 9 个**（读一次会改变后面所有动作）：code-review、diagnosing-bugs、tdd、
++  codebase-design、domain-modeling、writing-for-agents、perfect-docs、research、prototype
++- **对稿类 5 个**（必须能追问用户）：grilling、grill-with-docs、teach、to-questionnaire、triage
++
++第二类必须留在 skill 层：子 agent 没法追问用户，只能单向汇报。
+ 
+ ---
+ 
+@@ -355,12 +359,15 @@
+ # 3. 模板名必须和 frontmatter 里的 name 完全一致
+ grep -m1 '^name:' ~/.config/herdr-core/templates/implement.md
+ 
+-# 4. 改了仓库里的模板没重装
+-python3 tools/sync_templates.py
++# 4. 改了仓库里的 templates/ 没重装（install.sh 第 3 步干的就是这个）
++cp templates/*.md ~/.config/herdr-core/templates/
+ ```
+ 
+ 模板没装上的多半是 `~/.config/herdr-core/templates/` 里缺文件，重跑 `./install.sh` 第 3 步。
+ 
++> `tools/sync_templates.py` 是**另一条**路：它从 `vendor/skills/` 重新生成上游那批模板，
++> 跟本仓库的 `templates/` 无关，别拿它重装本仓库的模板。
++
+ ### 汉化丢了
+ 
+ Herdr app 升级会重解压内置 mod 的 JS，汉化会被冲掉。
+
+apply patch
+patch: completed
+/Users/csb/Desktop/musey-herdr-theme/docs/终端手册.md
+diff --git a/docs/终端手册.md b/docs/终端手册.md
+index a282b1997b9ba0d8865eb266b2f3e6f4ea47850f..35b55e681d9b71780515fdefb040fe342d91f0ef
+--- a/docs/终端手册.md
++++ b/docs/终端手册.md
+@@ -150,6 +150,8 @@
+ ## 三、角色速查表（33 个模板）
+ 
+ 模板名就是 `hc run` 的第一个参数。看描述不如直接 `hc templates`。
++本表覆盖的是本仓库 `templates/` 里的 33 个。装好的目录里另有 2 个上游模板
++（`setup-matt-pocock-skills`、`writing-for-agents`），`hc templates` 会一并列出来。
+ 
+ ### 干活交付
+ 
+@@ -214,8 +216,8 @@
+ | `to-questionnaire` | 把自己答不了的决定变成一份问卷 | 要从某个特定人那里取信息 |
+ | `wizard` | 生成交互式 bash 向导，带人走完人工步骤 | 开通凭据、配置 CI 密钥、一次性迁移 |
+ 
+-> 需要跟人来回对稿的角色（grilling、teach、to-questionnaire）应该留在 skill 层给父 agent 用，
+-> 因为子 agent 没法追问用户，只能单向汇报。
++> 需要跟人来回对稿的角色（grilling、grill-with-docs、teach、to-questionnaire、triage）
++> 应该留在 skill 层给父 agent 用，因为子 agent 没法追问用户，只能单向汇报。
+ 
+ ---
+ 
+@@ -306,11 +308,13 @@
+ 
+ 插件管的是**怎么干活**，不是**干什么活**。它不替你选角色。
+ 
+-留 skill 的 14 个：code-review、codebase-design、diagnosing-bugs、domain-modeling、
+-grill-with-docs、grilling、perfect-docs、prototype、research、tdd、teach、
+-to-questionnaire、triage、writing-for-agents。
++留 skill 的 14 个，分两类：
+ 
+-前 9 个是判断类，后 5 个必须跟人对稿 —— 子 agent 没法追问用户，只能单向汇报。
++- **判断类 9 个**（读一次会改变后面所有动作）：code-review、diagnosing-bugs、tdd、
++  codebase-design、domain-modeling、writing-for-agents、perfect-docs、research、prototype
++- **对稿类 5 个**（必须能追问用户）：grilling、grill-with-docs、teach、to-questionnaire、triage
++
++第二类必须留在 skill 层：子 agent 没法追问用户，只能单向汇报。
+ 
+ ---
+ 
+@@ -355,12 +359,15 @@
+ # 3. 模板名必须和 frontmatter 里的 name 完全一致
+ grep -m1 '^name:' ~/.config/herdr-core/templates/implement.md
+ 
+-# 4. 改了仓库里的模板没重装
+-python3 tools/sync_templates.py
++# 4. 改了仓库里的 templates/ 没重装（install.sh 第 3 步干的就是这个）
++cp templates/*.md ~/.config/herdr-core/templates/
+ ```
+ 
+ 模板没装上的多半是 `~/.config/herdr-core/templates/` 里缺文件，重跑 `./install.sh` 第 3 步。
+ 
++> `tools/sync_templates.py` 是**另一条**路：它从 `vendor/skills/` 重新生成上游那批模板，
++> 跟本仓库的 `templates/` 无关，别拿它重装本仓库的模板。
++
+ ### 汉化丢了
+ 
+ Herdr app 升级会重解压内置 mod 的 JS，汉化会被冲掉。
+
+codex
+Final verification pass:
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cd /Users/csb/Desktop/musey-herdr-theme
+echo \"=== 验收命令 ===\"
+test -f docs/终端手册.md && wc -l docs/终端手册.md
+grep -c '"'```bash'"' docs/终端手册.md
+echo \"=== 围栏配对 ===\"
+python3 -c \"
+import re
+t=open('docs/终端手册.md').read()
+print('围栏总数', t.count('\\"'`'"\\"'`'"\\"'`'"'), '成对' if t.count('\\"'`'"\\"'`'"\\"'`'"')%2==0 else '不成对')
+print('bash 块', t.count('\\"'`'"\\"'`'"\\"'`bash'"'))
+print('模板表格行', len(re.findall(r'"'^'"\\| \\"'`[a-z][a-z0-9-]+'"\\"'`'"', t, re.M)))
+\"
+echo \"=== 文件域检查：只应新增终端手册.md ===\"
+git -c core.quotepath=false status --porcelain | grep -vE '"'^'"\\?\\? (\\.dispatch/|skills/|docs/侦察/|docs/herdr-生态调研.md|mods/mod-manager/|mods/work-items/|tools/acceptance/|tools/dispatch/)'
+echo \"=== 已跟踪文件零改动 ===\"
+git diff --stat | tail -1" in /Users/csb/Desktop/musey-herdr-theme
+ succeeded in 0ms:
+=== 验收命令 ===
+     451 docs/终端手册.md
+16
+=== 围栏配对 ===
+围栏总数 32 成对
+bash 块 16
+模板表格行 33
+=== 文件域检查：只应新增终端手册.md ===
+?? docs/终端手册.md
+=== 已跟踪文件零改动 ===
+
+codex
+完成。
+
+**做了什么**
+新建 `docs/终端手册.md`（451 行，16 个 bash 块），全命令行，覆盖七节：五分钟上手、日常循环（开项目→worktree→起 agent→看进度→审→合并→清理）、33 模板速查表（分 6 组）、并行（8G 内存下轻活 3 / 重活 1–2 / 硬上限 4，含防串台命名与 label 用法）、提示词分层（skill 14 / 模板 33 / 插件）、故障排查（终端丢失、agent 卡住、模板失效、汉化丢失、网络抽风）、命令速查表。
+
+**核实过的事**（不是照抄侦察结论）
+- 逐个跑 `hc <sub> --help` 校验文档里 19 个子命令全部真实存在
+- 反查 33 个模板全部被表格覆盖；`tools/` 下 5 个脚本路径全部存在
+- 用 `hc templates` / `git status` 校正了两处：装好的目录里另有 2 个上游模板（非本仓库 33 个），以及 `tools/sync_templates.py` 是从 `vendor/skills/` 重新生成上游模板的（`vendor/skills/` 现不存在，实测输出 0），不能当重装本仓库模板用 —— 已改成 `cp templates/*.md ~/.config/herdr-core/templates/`
+- 修掉了自己写的一处逻辑错误：skill 的「前 9 / 后 5」分类原本按字母序表述会错标，已改成显式两组列举
+
+**遗留**
+- 文档里的 `feat-login`、`myrepo` 是示例路径，需按实际仓库替换
+- `hc machine add` / 测试服务器那台机器本机没注册过，`hc run --on` 只在速查表提了一句，未展开
+- 未实跑 `hc run` 真实起 agent（会产生副作用、占内存），命令形式已按 `hc --help` 校验
+
+未执行 git add / commit，已跟踪文件零改动，仅新增 `docs/终端手册.md`。
+
+RESULT: DONE
+hook: Stop
+hook: Stop Completed
+tokens used
+78,335
+完成。
+
+**做了什么**
+新建 `docs/终端手册.md`（451 行，16 个 bash 块），全命令行，覆盖七节：五分钟上手、日常循环（开项目→worktree→起 agent→看进度→审→合并→清理）、33 模板速查表（分 6 组）、并行（8G 内存下轻活 3 / 重活 1–2 / 硬上限 4，含防串台命名与 label 用法）、提示词分层（skill 14 / 模板 33 / 插件）、故障排查（终端丢失、agent 卡住、模板失效、汉化丢失、网络抽风）、命令速查表。
+
+**核实过的事**（不是照抄侦察结论）
+- 逐个跑 `hc <sub> --help` 校验文档里 19 个子命令全部真实存在
+- 反查 33 个模板全部被表格覆盖；`tools/` 下 5 个脚本路径全部存在
+- 用 `hc templates` / `git status` 校正了两处：装好的目录里另有 2 个上游模板（非本仓库 33 个），以及 `tools/sync_templates.py` 是从 `vendor/skills/` 重新生成上游模板的（`vendor/skills/` 现不存在，实测输出 0），不能当重装本仓库模板用 —— 已改成 `cp templates/*.md ~/.config/herdr-core/templates/`
+- 修掉了自己写的一处逻辑错误：skill 的「前 9 / 后 5」分类原本按字母序表述会错标，已改成显式两组列举
+
+**遗留**
+- 文档里的 `feat-login`、`myrepo` 是示例路径，需按实际仓库替换
+- `hc machine add` / 测试服务器那台机器本机没注册过，`hc run --on` 只在速查表提了一句，未展开
+- 未实跑 `hc run` 真实起 agent（会产生副作用、占内存），命令形式已按 `hc --help` 校验
+
+未执行 git add / commit，已跟踪文件零改动，仅新增 `docs/终端手册.md`。
+
+RESULT: DONE

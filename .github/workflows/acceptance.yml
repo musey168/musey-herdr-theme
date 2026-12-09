@@ -1,0 +1,56 @@
+name: acceptance
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    name: 验收脚本
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: 准备 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 跑验收
+        id: run
+        env:
+          ACCEPTANCE_CI: '1'
+        run: |
+          set +e
+          set -o pipefail
+          LOG="$RUNNER_TEMP/acceptance.log"
+          bash tools/acceptance/run-all.sh 2>&1 | tee "$LOG"
+          rc=${PIPESTATUS[0]}
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          exit $rc
+
+      - name: 写 job summary
+        if: always()
+        run: |
+          {
+            echo "## acceptance 结果"
+            echo ""
+            echo "退出码：${{ steps.run.outputs.exit_code || '未知' }}"
+            echo ""
+            echo '```'
+            if [ -f "$RUNNER_TEMP/acceptance.log" ]; then
+              LC_ALL=C sed -e 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acceptance.log"
+            else
+              echo "（没有日志，验收脚本未启动）"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

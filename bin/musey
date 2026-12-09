@@ -1,0 +1,520 @@
+#!/usr/bin/env bash
+# musey - terminal-first entry point for the Musey Herdr workbench.
+#
+# NOTE (do not "clean this up"): macOS ships bash 3.2, and under zh_CN.UTF-8
+# bash drops one byte of every CJK literal in a script file, which then breaks
+# codex with "invalid UTF-8". So every literal in this file stays ASCII.
+# Chinese text only ever appears as data (template descriptions) or in the
+# Chinese manual under docs/.
+set -uo pipefail
+
+MUSEY_VERSION="0.1.0"
+
+TPL_DIR="${MUSEY_TPL_DIR:-$HOME/.config/herdr-core/templates}"
+SKILL_DIR="${MUSEY_SKILL_DIR:-$HOME/.codex/skills}"
+
+JUST_JSON=0
+JUST_YES=0
+OPT_CWD=""
+ARGS=()
+
+die() { printf 'musey: %s\n' "$*" >&2; exit 1; }
+warn() { printf 'musey: %s\n' "$*" >&2; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# ------------------------------------------------------------- arg parsing
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --cwd)
+      shift || true
+      [ $# -gt 0 ] || die "--cwd needs a directory"
+      OPT_CWD="$1"
+      ;;
+    --cwd=*) OPT_CWD="${1#--cwd=}" ;;
+    --json) JUST_JSON=1 ;;
+    --yes|-y) JUST_YES=1 ;;
+    --help|-h) ARGS[${#ARGS[@]}]="help" ;;
+    --)
+      shift || true
+      while [ $# -gt 0 ]; do ARGS[${#ARGS[@]}]="$1"; shift; done
+      break
+      ;;
+    -*)
+      warn "unknown option: $1 (kept as a positional argument)"
+      ARGS[${#ARGS[@]}]="$1"
+      ;;
+    *) ARGS[${#ARGS[@]}]="$1" ;;
+  esac
+  shift || true
+done
+
+CMD=""
+if [ ${#ARGS[@]} -gt 0 ]; then
+  CMD="${ARGS[0]}"
+  ARGS=("${ARGS[@]:1}")
+fi
+
+# ----------------------------------------------------------------- helpers
+
+# main worktree of the git repo containing $1 (empty when not a repo)
+repo_main() {
+  (cd "${1:-$PWD}" 2>/dev/null && git worktree list --porcelain 2>/dev/null | awk '/^worktree /{print substr($0,10); exit}')
+}
+
+repo_root() {
+  (cd "${1:-$PWD}" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null)
+}
+
+worktree_exists() {
+  git worktree list --porcelain 2>/dev/null | grep -Fqx "worktree $1"
+}
+
+terminal_state() {
+  hc get "$1" --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin).get("state",""))' 2>/dev/null
+}
+
+template_names() {
+  hc templates --json 2>/dev/null | python3 -c 'import json,sys;print("\n".join(t.get("name","") for t in json.load(sys.stdin).get("templates",[])))' 2>/dev/null
+}
+
+template_exists() {
+  [ -f "$TPL_DIR/$1.md" ] && return 0
+  template_names | grep -Fqx "$1"
+}
+
+require_agent() {
+  hc get "$1" --json >/dev/null 2>&1 || die "no such agent: $1 (see 'musey ls')"
+}
+
+tpl_group() {
+  case "$1" in
+    setup-*|wizard|scaffold-exercises) printf 'Setup' ;;
+    writing-*) printf 'Write' ;;
+    chief-of-staff|handoff) printf 'Staff' ;;
+    code-review|pr|retro) printf 'Review' ;;
+    to-*|grill*|triage|wayfinder|prototype) printf 'Plan' ;;
+    implement*|software-factory|tdd|teach|migrate-to-shoehorn) printf 'Build' ;;
+    *) printf 'Design' ;;
+  esac
+}
+
+# TSV rows (stdin) -> JSON array of objects keyed by $1
+json_rows() {
+  python3 -c 'import json,sys;keys=sys.argv[1].split(",");rows=[l.rstrip("\n").split("\t") for l in sys.stdin if l.strip()];print(json.dumps([dict(zip(keys,r)) for r in rows],ensure_ascii=False,indent=2))' "$1"
+}
+
+# ---------------------------------------------------------------- commands
+
+cmd_doctor() {
+  local rows="" broken=0
+  add() { rows="${rows}$1"$'\t'"$2"$'\t'"$3"$'\n'; }
+
+  if have hc; then
+    add hc ok "$(hc --version 2>&1 | head -1)"
+    if hc ls --json >/dev/null 2>&1; then
+      local srv
+      srv=$(hc server status 2>/dev/null | python3 -c 'import json,sys;d=json.load(sys.stdin);print("core v%s live=%s finished=%s" % (d.get("version","?"),d.get("live","?"),d.get("finished","?")))' 2>/dev/null)
+      add hc-core ok "${srv:-running}"
+    else
+      add hc-core warn "server unreachable - fix with: hc server start"
+      broken=1
+    fi
+  else
+    add hc missing "not in PATH"
+    broken=1
+  fi
+
+  if have codex; then
+    add codex ok "$(codex --version 2>&1 | head -1)"
+  else
+    add codex missing "not in PATH"
+    broken=1
+  fi
+
+  if have git; then
+    add git ok "$(git --version 2>&1 | head -1)"
+  else
+    add git missing "not in PATH"
+    broken=1
+  fi
+
+  if have herdr-app; then
+    add herdr-app ok "$(herdr-app --version 2>&1 | head -1)"
+  else
+    add herdr-app warn "not in PATH (GUI panels unavailable, CLI still works)"
+  fi
+
+  if have python3; then
+    add python3 ok "$(python3 -V 2>&1 | head -1)"
+  else
+    add python3 missing "required to parse hc JSON output"
+    broken=1
+  fi
+
+  local ntpl=0 nskill=0
+  if [ -d "$TPL_DIR" ]; then
+    ntpl=$(find "$TPL_DIR" -maxdepth 1 -name '*.md' -type f 2>/dev/null | wc -l | tr -d ' ')
+  fi
+  if [ -d "$SKILL_DIR" ]; then
+    nskill=$(find "$SKILL_DIR" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | wc -l | tr -d ' ')
+  fi
+  if [ "$ntpl" -gt 0 ]; then
+    add templates ok "$ntpl role templates in $TPL_DIR"
+  else
+    add templates missing "none in $TPL_DIR - fix with: ./install.sh"
+    broken=1
+  fi
+  if [ "$nskill" -gt 0 ]; then
+    add skills ok "$nskill skills in $SKILL_DIR"
+  else
+    add skills warn "none in $SKILL_DIR - fix with: ./install.sh"
+  fi
+
+  if have hc; then
+    local nmach nfin
+    nmach=$(hc machine ls 2>/dev/null | python3 -c 'import json,sys;print(len(json.load(sys.stdin).get("machines",[])))' 2>/dev/null)
+    nfin=$(hc ls --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin).get("hidden_finished",0))' 2>/dev/null)
+    if [ "${nmach:-0}" -gt 0 ]; then
+      add remote-spaces warn "$nmach remote space(s) still registered - clean with: hc machine rm <name>"
+    else
+      add remote-spaces ok "none registered"
+    fi
+    if [ "${nfin:-0}" -gt 0 ]; then
+      add finished-leftovers warn "$nfin finished terminal record(s) kept - clean with: hc rm <name>"
+    else
+      add finished-leftovers ok "none"
+    fi
+  fi
+
+  if [ "$JUST_JSON" = "1" ]; then
+    printf '%s' "$rows" | python3 -c 'import json,sys;rows=[l.rstrip("\n").split("\t") for l in sys.stdin if l.strip()];checks=[{"name":r[0],"status":r[1],"detail":r[2]} for r in rows];crit=[c["name"] for c in checks if c["status"]=="missing"];print(json.dumps({"ok":not crit,"missing":crit,"checks":checks},ensure_ascii=False,indent=2))'
+    [ "$broken" = "1" ] && exit 1
+    exit 0
+  fi
+
+  printf 'musey doctor  (v%s, %s)\n\n' "$MUSEY_VERSION" "$(date '+%Y-%m-%d %H:%M:%S')"
+  printf '%s' "$rows" | while IFS=$'\t' read -r n s d; do
+    [ -z "$n" ] && continue
+    case "$s" in
+      ok) printf '[ok]   %-18s %s\n' "$n" "$d" ;;
+      warn) printf '[warn] %-18s %s\n' "$n" "$d" ;;
+      *) printf '[MISS] %-18s %s\n' "$n" "$d" ;;
+    esac
+  done
+  echo
+  if [ "$broken" = "1" ]; then
+    echo '=> NOT READY: fix the [MISS] items above.'
+    exit 1
+  fi
+  echo '=> READY: terminal workbench is usable.'
+}
+
+cmd_templates() {
+  local rows=""
+  if have hc; then
+    rows=$(hc templates --json 2>/dev/null | python3 -c 'import json,sys;print("\n".join("%s\t%s" % (t.get("name",""), (t.get("description","") or "").replace("\n"," ")) for t in json.load(sys.stdin).get("templates",[])))' 2>/dev/null)
+  fi
+  if [ -z "$rows" ] && [ -d "$TPL_DIR" ]; then
+    local f n d
+    for f in "$TPL_DIR"/*.md; do
+      [ -f "$f" ] || continue
+      n=$(sed -n 's/^name:[[:space:]]*//p' "$f" | head -1)
+      d=$(sed -n 's/^description:[[:space:]]*//p' "$f" | head -1)
+      [ -n "$n" ] && rows="${rows}${n}"$'\t'"${d}"$'\n'
+    done
+  fi
+  [ -n "$rows" ] || die "no role templates found (looked in $TPL_DIR and 'hc templates')"
+
+  if [ "$JUST_JSON" = "1" ]; then
+    printf '%s' "$rows" | python3 -c 'import json,sys;rows=[l.rstrip("\n").split("\t") for l in sys.stdin if l.strip()];print(json.dumps([{"name":r[0],"description":r[1] if len(r)>1 else ""} for r in rows],ensure_ascii=False,indent=2))'
+    return 0
+  fi
+
+  local count last="" n d g
+  count=$(printf '%s' "$rows" | grep -c .)
+  printf 'role templates: %s (%s)\n\n' "$count" "$TPL_DIR"
+  printf '%s' "$rows" | while IFS=$'\t' read -r n d; do
+    [ -z "$n" ] && continue
+    printf '%s\t%s\t%s\n' "$(tpl_group "$n")" "$n" "$d"
+  done | sort -t$'\t' -k1,1 -k2,2 | while IFS=$'\t' read -r g n d; do
+    if [ "$g" != "$last" ]; then
+      [ -n "$last" ] && echo
+      printf '== %s\n' "$g"
+      last="$g"
+    fi
+    printf '   %-32s %s\n' "$n" "$d"
+  done
+}
+
+cmd_new() {
+  local name="${1:-}"
+  [ -n "$name" ] || die "usage: musey new <name>"
+  case "$name" in
+    *[!a-z0-9_-]*) die "name must use [a-z0-9_-] only: $name" ;;
+  esac
+  local root main repo path branch
+  root=$(repo_root "${OPT_CWD:-$PWD}")
+  [ -n "$root" ] || die "not inside a git repository"
+  main=$(repo_main "${OPT_CWD:-$PWD}")
+  [ -n "$main" ] || main="$root"
+  repo=$(basename "$main")
+  path="$HOME/Desktop/${repo}-wt-${name}"
+  branch="feat/${name}"
+
+  if worktree_exists "$path"; then
+    if [ "$JUST_JSON" = "1" ]; then
+      printf '{"path":"%s","branch":"%s","reused":true}\n' "$path" "$branch"
+    else
+      echo "reusing worktree: $path"
+      echo "branch:           $branch"
+    fi
+    return 0
+  fi
+  if [ -e "$path" ]; then
+    die "path exists but is not a git worktree: $path"
+  fi
+  local out
+  if git show-ref --verify --quiet "refs/heads/$branch"; then
+    out=$(git worktree add "$path" "$branch" 2>&1) || die "git worktree add failed: $out"
+  else
+    out=$(git worktree add "$path" -b "$branch" 2>&1) || die "git worktree add failed: $out"
+  fi
+  if [ "$JUST_JSON" = "1" ]; then
+    printf '{"path":"%s","branch":"%s","reused":false}\n' "$path" "$branch"
+  else
+    echo "worktree: $path"
+    echo "branch:   $branch"
+  fi
+}
+
+cmd_run() {
+  local tpl="${1:-}"
+  [ $# -gt 0 ] && shift
+  [ -n "$tpl" ] || die "usage: musey run <template> <task...>"
+  local task="$*"
+  [ -n "$task" ] || die "task text is required"
+  template_exists "$tpl" || die "unknown template: $tpl (see 'musey templates')"
+
+  local dir="${OPT_CWD:-$(repo_root "$PWD")}"
+  [ -n "$dir" ] || dir="$PWD"
+  [ -d "$dir" ] || die "cwd does not exist: $dir"
+  local proj
+  proj=$(repo_main "$dir")
+  [ -n "$proj" ] || proj="$dir"
+
+  local tpart="$tpl" i=1 name
+  [ ${#tpart} -gt 24 ] && tpart="${tpart:0:24}"
+  while :; do
+    name="musey-${tpart}-${i}"
+    hc get "$name" >/dev/null 2>&1 || break
+    i=$((i + 1))
+    [ "$i" -gt 99 ] && die "no free agent name for template $tpl"
+  done
+
+  local out rc addr
+  out=$(hc run --bg --name "$name" --cwd "$dir" --label musey=1 --label "project=$proj" --label "tpl=$tpl" "$tpl" "$task" 2>&1)
+  rc=$?
+  [ "$rc" -eq 0 ] || die "hc run failed: $out"
+  addr=$(printf '%s' "$out" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("address",""))' 2>/dev/null)
+  if [ -z "$addr" ]; then
+    addr=$(hc get "$name" --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin).get("address",""))' 2>/dev/null)
+  fi
+
+  if [ "$JUST_JSON" = "1" ]; then
+    printf '{"address":"%s","name":"%s","template":"%s","cwd":"%s","task":"%s"}\n' "$addr" "$name" "$tpl" "$dir" "$task"
+  else
+    echo "started ${addr:-?}"
+    echo "name:     $name"
+    echo "template: $tpl"
+    echo "cwd:      $dir"
+    echo "follow:   musey watch $name"
+  fi
+}
+
+cmd_ls() {
+  local proj dir raw names
+  dir="${OPT_CWD:-$PWD}"
+  proj=$(repo_main "$dir")
+  if [ -n "$proj" ]; then
+    raw=$(hc ls --all --json --label musey=1 --label "project=$proj" 2>/dev/null)
+  else
+    raw=$(hc ls --all --json --label musey=1 2>/dev/null)
+  fi
+  [ -n "$raw" ] || die "cannot talk to herdr-core (fix with: hc server start)"
+
+  names=$(printf '%s' "$raw" | python3 -c 'import json,sys;print("\n".join(t.get("name") or t.get("address","") for t in json.load(sys.stdin).get("terminals",[])))' 2>/dev/null)
+
+  local rows="" n row
+  while IFS= read -r n; do
+    [ -z "$n" ] && continue
+    row=$(hc get "$n" --json 2>/dev/null | python3 -c 'import json,sys;d=json.load(sys.stdin);s=d.get("status");s=s.get("state","-") if isinstance(s,dict) else (s or "-");print("\t".join([d.get("name") or "-",d.get("template") or (d.get("labels") or {}).get("tpl") or "-",d.get("state") or "-",s,d.get("cwd") or "-"]))' 2>/dev/null)
+    [ -n "$row" ] && rows="${rows}${row}"$'\n'
+  done <<EOF
+$names
+EOF
+
+  if [ "$JUST_JSON" = "1" ]; then
+    printf '%s' "$rows" | json_rows 'name,template,state,status,cwd'
+    return 0
+  fi
+  if [ -z "$rows" ]; then
+    echo "no agents for this project yet - start one with: musey run <template> \"<task>\""
+    return 0
+  fi
+  printf '%-26s %-22s %-9s %-9s %s\n' NAME TEMPLATE STATE STATUS CWD
+  printf '%s' "$rows" | while IFS=$'\t' read -r n t s st c; do
+    printf '%-26s %-22s %-9s %-9s %s\n' "$n" "$t" "$s" "$st" "$c"
+  done
+}
+
+cmd_watch() {
+  local name="${1:-}"
+  [ -n "$name" ] || die "usage: musey watch <name>"
+  require_agent "$name"
+  trap 'printf "\n[watch] detached\n"; exit 0' INT
+  while :; do
+    local state
+    state=$(terminal_state "$name")
+    printf '\n===== %s  %s =====\n' "$(date '+%H:%M:%S')" "$name"
+    hc read "$name" --lines 20 2>&1
+    if [ -n "$state" ] && [ "$state" != "live" ]; then
+      printf '\n[watch] %s is %s\n' "$name" "$state"
+      break
+    fi
+    sleep 2
+  done
+}
+
+cmd_wait() {
+  local name="${1:-}"
+  [ -n "$name" ] || die "usage: musey wait <name>"
+  require_agent "$name"
+  hc wait "$name" || warn "hc wait reported a problem"
+  printf '\n===== last 40 lines: %s =====\n' "$name"
+  hc read "$name" --lines 40 2>&1
+}
+
+cmd_send() {
+  local name="${1:-}"
+  [ $# -gt 0 ] && shift
+  local msg="$*"
+  [ -n "$name" ] || die "usage: musey send <name> <message>"
+  [ -n "$msg" ] || die "message is required"
+  require_agent "$name"
+  local out rc
+  out=$(hc send "$name" "$msg" 2>&1)
+  rc=$?
+  [ "$rc" -eq 0 ] || die "hc send failed: $out"
+  if [ "$JUST_JSON" = "1" ]; then
+    printf '{"ok":true,"name":"%s","message":"%s"}\n' "$name" "$msg"
+  else
+    echo "sent to $name"
+  fi
+}
+
+cmd_stop() {
+  local name="${1:-}"
+  [ -n "$name" ] || die "usage: musey stop <name>"
+  require_agent "$name"
+  local out rc
+  out=$(hc kill "$name" 2>&1)
+  rc=$?
+  [ "$rc" -eq 0 ] || die "hc kill failed: $out"
+  if [ "$JUST_JSON" = "1" ]; then
+    printf '{"ok":true,"name":"%s","stopped":true}\n' "$name"
+  else
+    echo "stopped $name"
+  fi
+}
+
+cmd_rm() {
+  local name="${1:-}"
+  [ -n "$name" ] || die "usage: musey rm <name>"
+  require_agent "$name"
+  if [ "$JUST_YES" != "1" ]; then
+    printf 'remove terminal record for %s? [y/N] ' "$name"
+    local ans
+    read -r ans || ans=""
+    case "$ans" in
+      y|Y|yes|YES) ;;
+      *) echo "cancelled"; exit 0 ;;
+    esac
+  fi
+  local out rc
+  out=$(hc rm "$name" 2>&1)
+  rc=$?
+  [ "$rc" -eq 0 ] || die "hc rm failed: $out"
+  if [ "$JUST_JSON" = "1" ]; then
+    printf '{"ok":true,"name":"%s","removed":true}\n' "$name"
+  else
+    echo "removed $name"
+  fi
+}
+
+cmd_results() {
+  local name="${1:-}"
+  [ -n "$name" ] || die "usage: musey results <name>"
+  require_agent "$name"
+  local out res
+  out=$(hc read "$name" --lines 200 2>&1)
+  res=$(printf '%s\n' "$out" | tr -d '\r' | grep -a 'RESULT:' | tail -1 | sed 's/^[^R]*RESULT:/RESULT:/')
+  [ -n "$res" ] || res="(no RESULT line found)"
+  if [ "$JUST_JSON" = "1" ]; then
+    printf '{"name":"%s","result":"%s"}\n' "$name" "$res"
+  else
+    printf '%s\n' "$res"
+  fi
+}
+
+cmd_help() {
+  cat <<'EOF'
+musey - terminal-first entry point for the Musey Herdr workbench
+
+Usage: musey [--cwd DIR] [--json] [--yes] <command> [args]
+
+Commands:
+  doctor                 check toolchain, templates, skills and leftovers
+  templates              list role templates, grouped
+  new <name>             worktree at ~/Desktop/<repo>-wt-<name>, branch feat/<name>
+  run <template> <task>  start a role agent (unique name, prints its address)
+  ls                     list this project's agents
+  watch <name>           follow an agent's output (ctrl-c to detach)
+  wait <name>            wait for an agent to finish, then print last 40 lines
+  send <name> <message>  send an extra instruction to an agent
+  stop <name>            kill an agent
+  rm <name>              remove a finished agent's terminal record
+  results <name>         print the last RESULT line of an agent
+  help                   this text
+
+Global options:
+  --cwd DIR    work on that directory instead of the current one
+  --json       machine-readable output
+  --yes        skip confirmations
+  --           end of options (use for messages starting with -)
+
+Exit codes: 0 ok, 1 error, 2 usage.
+EOF
+}
+
+usage_error() {
+  printf 'musey: %s\n' "$*" >&2
+  cmd_help >&2
+  exit 2
+}
+
+case "$CMD" in
+  ""|help|--help|-h) cmd_help ;;
+  doctor) cmd_doctor "${ARGS[@]+"${ARGS[@]}"}" ;;
+  templates) cmd_templates "${ARGS[@]+"${ARGS[@]}"}" ;;
+  new) cmd_new "${ARGS[@]+"${ARGS[@]}"}" ;;
+  run) cmd_run "${ARGS[@]+"${ARGS[@]}"}" ;;
+  ls) cmd_ls "${ARGS[@]+"${ARGS[@]}"}" ;;
+  watch) cmd_watch "${ARGS[@]+"${ARGS[@]}"}" ;;
+  wait) cmd_wait "${ARGS[@]+"${ARGS[@]}"}" ;;
+  send) cmd_send "${ARGS[@]+"${ARGS[@]}"}" ;;
+  stop|kill) cmd_stop "${ARGS[@]+"${ARGS[@]}"}" ;;
+  rm) cmd_rm "${ARGS[@]+"${ARGS[@]}"}" ;;
+  results) cmd_results "${ARGS[@]+"${ARGS[@]}"}" ;;
+  *) usage_error "unknown command: $CMD" ;;
+esac

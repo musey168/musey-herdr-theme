@@ -5,7 +5,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$HOME/.config/herdr-app"
 THEME="musey-herdr-theme"
 
-echo "== 1/6 主题布局（$THEME）=="
+# 注意：变量紧跟中文字符时 bash 3.2 会把中文并进变量名，必须用 ${VAR}
+echo "== 1/6 主题布局（${THEME}）=="
 mkdir -p "$APP/layouts"
 cp "$HERE/layouts/$THEME.json" "$APP/layouts/$THEME.json"
 if command -v herdr-app >/dev/null 2>&1; then
@@ -28,6 +29,12 @@ done
 echo "== 3/6 角色模板 =="
 mkdir -p "$HOME/.config/herdr-core/templates"
 cp "$HERE"/templates/*.md "$HOME/.config/herdr-core/templates/"
+# 装完把仓库里没有的旧模板清掉，避免残留改名前的旧名
+for f in "$HOME"/.config/herdr-core/templates/*.md; do
+  [ -e "$f" ] || continue
+  b="$(basename "$f")"
+  [ -e "$HERE/templates/$b" ] || { rm -f "$f"; echo "  已清理旧模板: $b"; }
+done
 echo "  已装 $(ls "$HERE"/templates/*.md | wc -l | tr -d ' ') 个模板"
 
 echo "== 4/6 常驻技能 =="
@@ -42,10 +49,6 @@ done
 
 echo "== 5/6 界面汉化 =="
 python3 "$HERE/tools/apply.py" herdr
-python3 "$HERE/tools/apply.py" cockpit1
-python3 "$HERE/tools/apply.py" cockpit2
-python3 "$HERE/tools/apply.py" cockpit3
-python3 "$HERE/tools/templates_zh.py"
 # 内置 sheet-tabs 升级后会被重解压，模板按钮要重新插进去
 python3 "$HERE/tools/patch_tabs.py"
 

@@ -4,7 +4,7 @@
 - [x] Otty 彻底卸载（含 hook / skill / 配置 / 偏好）
 - [x] ponytail 开到 ultra 档，插件与 3 个 hook 重新启用（127 报错根因是 otty 的旧 hook）
 - [x] `herdr-app --skill` + `hc --skill` 导成 codex skill（~/.codex/skills/herdr-core）
-- [x] mattpocock 全套 40 技能 → 34 个角色模板（~/.config/herdr-core/templates），描述已汉化
+- [x] 上游 40 套技能 → 34 个角色模板（~/.config/herdr-core/templates），描述已汉化
 - [x] `~/.config/herdr-app/AGENTS.local.md` 常驻约定
 - [x] 装上 hc-templates（官方）/ cockpit / herdr-auto-title；卸掉 firstmate / lookout / agent-dashboard / agent-dash
 - [x] 界面汉化：mod 层 JS 全量翻译（herdr + cockpit1/2/3 四个分区）
