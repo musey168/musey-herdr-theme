@@ -79,3 +79,25 @@
 
 参考对象的价值不在它的代码，而在它**把"我在哪些分支上干活、每条分支上有什么改动和评审、
 agent 现在在做什么"摊在同一屏**。这正是我们要的，落地方式按 Herdr 的 mod 模型来，不照搬它的架构。
+
+---
+
+## 附录：源码级核实（2026-12-09 复核）
+
+上文是基于公开介绍做的盘点，本轮按「读源码而不是猜」重核了一遍，细节见
+`docs/待办与评审方案.md` 第一节。要点与更正：
+
+| 上文的说法 | 核实结果 |
+| --- | --- |
+| 源码在本机 `/Users/csb/thinkrail` | **错**。那是 Musey 自己的项目目录（movo / omp-writing / sn-dsh-agent / weknora）。本机装的是打包应用 `/Applications/ThinkRail-canary.app`（`version.json` → `0.6.0-nightly.8`，channel canary），能读的是打包产物，不是源码仓库 |
+| 「TODO 块 = 会话计划」 | 方向对，但模型更细：**组 = 任务，条目 = 步骤**，状态只有 `pending`/`in_progress`/`done`；条目还带 `summary`、`verification`、`artifacts`；另有排在最后的「松散条目」作为共享原材料队列 |
+| 「Agent 可以自己规划增删查改 todo」 | 对，但前提是 thinkrail 的宿主**自己注入了 `todo_*` 工具**给 agent（agent 跑的是 pi）。这份能力 Codex 不给——`update_plan` 是模型侧工具，外部无法注入同名工具 |
+| 「人也可以编辑」 | 对，而且是**同一份存储**（`<workspace>/.thinkrail/context/todos/<sessionId>.json`，`origin` 字段区分 agent/user）。人改完 agent 靠 `todo_list` 重读收敛，不是靠推送 |
+| 「评审块：diff 里选行 → 评论 → 送回 agent」 | 对，但本机实例里评论**作者全是 agent**（评审 agent 写的），人负责触发与确认。评论用**双锚点**（行号区间 + 原文 exact/prefix/suffix）+ `contentHash`，代码漂移时标 `moved`/`outdated`；评论状态 `sent`/`resolved` |
+| 评审结论与计划步骤绑定 | 对。`<sessionId>.reviews.json` 里 `items[todoId] = {state:"changes_requested", feedback, autoCycles}`；`config.json` 里 `reviewAutoFix: true` / `reviewAutoFixRounds: 3` |
+
+可读材料的三层（都在应用包内）：
+
+- agent 侧协议原文：`Contents/Resources/app/runtime/skills/host/todos/SKILL.md`
+- 面板交互全集：`Contents/Resources/app/views/web/assets/PlanPane-DBhWjH3w.js`（i18n key）
+- 宿主逻辑：`Contents/Resources/app/runtime/server-runtime.ts`（bun 打包压缩，工具名与持久化路径可查）

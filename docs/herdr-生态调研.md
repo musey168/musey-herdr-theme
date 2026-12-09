@@ -211,3 +211,32 @@ tsk 自动建 git worktree、开 Herdr workspace、起 agent，任务卡变成�
 - 每个入表项目的功能描述均来自其仓库 README 原文；star 数为调研时的读数，仅用于排序，不代表质量。
 - 生态里 mod（app 侧）与 plugin（TUI 侧）是两套不兼容的扩展机制，本文表格里已分别标注。
 - 未做的事：没有跑这些项目、没有读它们的源码。本文的判断基于 README 声称的能力，不保证与实际实现完全一致。
+
+---
+
+## 附录：待办 / 计划 / 评审方向的项目复核（2026-12-09）
+
+E8 要做的两块，本轮单独查了一遍（GitHub API 检索 + 读 README 原文），结论见
+`docs/待办与评审方案.md` 第二节。三点要点：
+
+**一、官方确实没有。** `herdrdev/herdr-app` 的 `defaults/mods` 共 24 个 mod，无计划/待办面板；
+本机 `~/.config/herdr-app/mods` 里 `agents`、`changes`、`sheet-side`、`spaces`、`worktree`
+源码全量 grep `todo|plan` 无命中。
+
+**二、正文表里的一处更正。** `herdr-reviewr` 不是 app mod，是 **herdr plugin（TUI，ratatui）**——
+`herdr plugin install persiyanov/herdr-reviewr` 装到终端窗格里，不占 Changes 面板。
+能力对得上 E8：unified/split、四种 diff 范围、行/行段评论、`s` 一键把评论塞进 agent 输入框，
+支持 Claude Code / Codex / OpenCode / Pi。
+
+**三、待办侧的新发现（正文表里没有）。**
+
+| 项目 | star | 形态 | 要点 |
+| --- | --- | --- | --- |
+| `dendenlarin/herdr-agent-plans` | 11 | app mod | 直接解决 E8 的待办块：Codex `PostToolUse` hook（matcher `^update_plan$`）采集计划，写 `~/.config/herdr-app/data/agent-plans/<terminal>.json`，面板显示阶段并可点圆圈标完成；按「终端 + 目录 + 标题里的 thread 名」定位 Codex 会话 |
+| `aclima01/herdr-todos-windows` | 1 | TUI plugin | 镜像 Claude 的 `TaskCreate/TaskUpdate`，不吃 Codex |
+| `pinkpixel-dev/herdr-tasks` | 2 | TUI plugin | agent 任务表放旁边分屏，agent 干活自动打勾 |
+| `jasonrr/herdr-tally` | 8 | TUI plugin（Rust） | 项目级 todos + scratchpad，人与 agent 共用 |
+| `plannotator` | 17004 | 浏览器本地 app | 注释计划/spec/消息 + 评审 diff + 一键回传 agent；覆盖 Codex/Claude/…；另有 `plannotator/herdr-annotate`（终端选字批注，826★）在正文表里 |
+
+→ 「官方已有 / 社区已有可直接用 / 都没有」的三分类结果是：**官方没有；社区两个方向都有可参照的实现；
+但都不是我们的形态**（一个要改 Codex 配置，一个在终端里不在面板里），所以是「照着自研」而不是「装」。
