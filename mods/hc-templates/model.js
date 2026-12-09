@@ -5,7 +5,7 @@
 // hc keys a template by its file name, not the `name` field, and reads each value as the raw
 // text after `key:` (quotes are kept as typed), so values are written plain, on one line.
 
-export const KNOWN = ["name", "description", "command", "group"];
+export const KNOWN = ["name", "description", "scope", "args", "group", "command"];
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 // { fields: [[key, value]...] in file order (unknown keys kept), body, hasFrontmatter }.
@@ -42,6 +42,19 @@ export const promptText = (parsed) => (field(parsed, "command") || parsed.body |
 // The group a template shows under. A template without one goes to 未分类.
 export const UNCATEGORIZED = "未分类";
 export const groupOf = (parsed) => field(parsed, "group").trim() || UNCATEGORIZED;
+
+// Which folder a prompt belongs to: the project's own, or the global one.
+export const SCOPE_GLOBAL = "global";
+export const SCOPE_PROJECT = "project";
+export const scopeOf = (parsed) => field(parsed, "scope").trim() || SCOPE_GLOBAL;
+export const argsOf = (parsed) => field(parsed, "args").trim();
+// The scope to write back: a prompt that stays global keeps no scope line at all.
+export const scopeValue = (parsed, scope) =>
+  (field(parsed, "scope").trim() ? scope : scope === SCOPE_GLOBAL ? "" : scope);
+
+// The placeholders a prompt body may hold, for the note that says they need replacing.
+const PLACEHOLDER = /\$\{[^}]*\}|\$ARGUMENTS|\$\d+/g;
+export const placeholders = (text) => [...new Set(String(text ?? "").match(PLACEHOLDER) ?? [])];
 
 // Entries by group: the groups by name (未分类 last), the entries in a group by name.
 export function groupEntries(entries) {
@@ -126,20 +139,20 @@ export function starterText(name, description = "", command = "claude --model so
   ].join("\n"));
 }
 
-// A new prompt's text: the frontmatter fields left for the user to fill, and a body that
-// says what to write there. The command field stays empty, so the body is what gets pasted.
+// A new prompt's body: three lines that say what to write there.
 export function promptStarter() {
   return [
-    "---",
-    "name:",
-    "description:",
-    "command:",
-    "---",
     "这个提示词要达成什么：（写清插进去之后模型该做什么）",
     "什么时候用：（什么场景下插它）",
     "正文写在这里：插进对话框的就是下面这些内容。",
     "",
   ].join("\n");
+}
+
+// A new prompt's frontmatter: the three fields, empty. The command field stays empty, so
+// the body is what gets pasted.
+export function promptBase() {
+  return parseTemplate("---\nname:\ndescription:\ncommand:\n---\n");
 }
 
 // The directory most links point into: where new templates go when the folder is made of links.

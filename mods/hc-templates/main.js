@@ -9,8 +9,8 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, EditorState, Editor } from "gpui-base";
 import { run, theme, settings, layout, spaces, focused, shared, setShared, openOverlay, closeOverlay, props as blockProps, checking, watchFolder, notify, home } from "herdr";
-import { field, serializeTemplate, modelOf, programOf, nameProblem, commandProblem, copyName, starterText, promptStarter, groupEntries, UNCATEGORIZED, tilde, oneLine, splitDescription, promptText } from "./model.js";
-import { load, loadPrompts, save, create, rename, remove, start, templatesDir, promptsDir } from "./store.js";
+import { field, serializeTemplate, modelOf, programOf, nameProblem, commandProblem, copyName, starterText, promptStarter, promptBase, groupEntries, scopeOf, scopeValue, argsOf, placeholders, SCOPE_GLOBAL, SCOPE_PROJECT, UNCATEGORIZED, tilde, oneLine, splitDescription, promptText } from "./model.js";
+import { load, loadPrompts, save, create, rename, remove, move, start, projectPromptsDir, templatesDir, promptsDir } from "./store.js";
 
 const MOD = "hc-templates";
 const PANEL = "hc-templates-panel"; // the layout node the toggle shows and hides
@@ -56,6 +56,9 @@ function localSpace() {
   return s && !s.machine ? s : null;
 }
 const startFolder = () => (localSpace() ? focused()?.cwd || localSpace().folder || home() : home());
+
+// Where to look for the project: the focused terminal's own directory, then the space's.
+const workDir = () => focused()?.cwd ?? localSpace()?.folder ?? null;
 
 // Starts a template in a new tab of the shown space, names the tab after it and shows it.
 async function launch(cx, name, space, cwd, task) {
@@ -115,6 +118,19 @@ function segment(id, text, count, active, t, onClick) {
     .child(div().text_size(S().tiny).text_color(active ? t.muted : t.dim).child(String(count)));
 }
 
+// One of two choices: the picked one is filled, the other is quiet.
+function choice(id, text, active, t, onClick, o = {}) {
+  return h_flex().id(id).h(24).px(10).gap(6).flex_none().items_center().justify_center().rounded(6).cursor_pointer()
+    .bg(active ? t.selected : t.background)
+    .text_size(S().small).text_color(active ? t.foreground : t.muted)
+    .when(active, (el) => el.font_semibold())
+    .when(Boolean(o.disabled), (el) => el.opacity(0.45))
+    .hover((s) => s.bg(active ? t.selected : t.hover))
+    .on_mouse_down("left", stop)
+    .on_click((_e, cx) => { if (!o.disabled) onClick(cx); })
+    .child(text);
+}
+
 // A button inside a clickable row: the click stays with the button.
 function rowButton(id, name, tip, t, onClick, o = {}) {
   return iconButton(id, name, tip, t, (e, cx) => { cx.stop_propagation(); onClick(e, cx); }, o);
@@ -153,6 +169,7 @@ export default class Templates extends View {
     if (this.role !== "panel") return this.initDialog(cx);
     this.state = null;      // load(): entries, skillshare, sourceDir
     this.prompts = null;    // loadPrompts(): entries, exists
+    this.projectDir = null; // <repo root>/.musey/prompts, when a repo is in sight
     this.module = "roles";  // which module under 模板 is shown
     this.sel = null;        // the open template's name, or null for the list
     this.form = null;       // the open template's inputs
@@ -177,6 +194,7 @@ export default class Templates extends View {
     for (;;) {
       const dirs = [templatesDir(), this.state?.sourceDir].filter(Boolean);
       if (this.prompts?.exists) dirs.push(promptsDir());
+      if (this.projectDir) dirs.push(this.projectDir);
       const watches = dirs.map((d) => watchFolder(d));
       try { await Promise.race(watches); } catch { await cx.sleep(10000); }
       for (const w of watches) w.cancel();
@@ -193,7 +211,8 @@ export default class Templates extends View {
       this.error = message(e);
     }
     try {
-      this.prompts = await loadPrompts();
+      this.projectDir = await projectPromptsDir(workDir());
+      this.prompts = await loadPrompts(this.projectDir);
       this.promptError = null;
     } catch (e) {
       this.promptError = message(e);
@@ -228,7 +247,7 @@ export default class Templates extends View {
 
   dropForm() {
     if (!this.form) return;
-    for (const k of ["name", "description", "group", "command", "body"]) this.form[k]?.release();
+    for (const k of ["name", "description", "group", "args", "command", "body"]) this.form[k]?.release();
     this.form = null;
   }
 
@@ -250,29 +269,41 @@ export default class Templates extends View {
     const known = this.groupNames();
     this.form = {
       entry,
+      scope: scopeOf(p),
       name: InputState.new({ value: entry.name, placeholder: "name" }),
       description: InputState.new({ value: field(p, "description"), placeholder: prompts ? "这段提示词做什么，什么时候用" : "它做什么，以及你要给它什么" }),
       group: InputState.new({ value: field(p, "group"), placeholder: known.length
         ? `分类，留空则归入${UNCATEGORIZED}（已有：${known.join("、")}）`
         : `分类，留空则归入${UNCATEGORIZED}` }),
+      args: InputState.new({ value: field(p, "args"), placeholder: "$1、$ARGUMENTS、${1:-default}" }),
       command: InputState.new({ value: field(p, "command"), placeholder: prompts ? "留空则插入下面的正文全文" : "claude --model sonnet" }),
       body: EditorState.new({ language: "markdown", value: p.body, soft_wrap: true, line_numbers: false, folding: false,
         font_family: mono(), font_size: 12,
         syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6, punctuation: t.muted } }),
     };
-    for (const k of ["name", "description", "group", "command", "body"]) this.form[k].on("change", (_e, cx) => cx.notify());
+    for (const k of ["name", "description", "group", "args", "command", "body"]) this.form[k].on("change", (_e, cx) => cx.notify());
   }
 
   values() {
     const f = this.form;
-    return { name: f.name.value().trim(), description: oneLine(f.description.value()), group: oneLine(f.group.value()), command: oneLine(f.command.value()), body: f.body.value() };
+    const prompts = this.module === "prompts";
+    return {
+      name: f.name.value().trim(),
+      description: oneLine(f.description.value()),
+      group: oneLine(f.group.value()),
+      scope: prompts ? f.scope : field(f.entry.parsed, "scope"),
+      args: prompts ? oneLine(f.args.value()) : field(f.entry.parsed, "args"),
+      command: oneLine(f.command.value()),
+      body: f.body.value(),
+    };
   }
 
   dirty() {
     if (!this.form) return false;
     const v = this.values(), e = this.form.entry, p = e.parsed;
     return v.name !== e.name || v.description !== field(p, "description") || v.group !== field(p, "group")
-      || v.command !== field(p, "command") || v.body !== p.body;
+      || v.command !== field(p, "command") || v.body !== p.body
+      || (this.module === "prompts" && (v.scope !== scopeOf(p) || v.args !== field(p, "args")));
   }
 
   // A line in the footer that leaves by itself; problems stay twice as long.
@@ -299,13 +330,21 @@ export default class Templates extends View {
     const problem = nameProblem(v.name, this.entries().map((x) => x.name), e.name)
       ?? (this.module === "roles" ? commandProblem(v.command) : null);
     if (problem) { this.say(cx, problem, "error"); return cx.notify(); }
+    const roles = this.module === "roles";
+    // The folder a prompt belongs to: the project's own, or the global one.
+    const dir = roles ? templatesDir() : (v.scope === SCOPE_PROJECT ? this.projectDir : promptsDir());
+    if (!dir) { this.say(cx, "项目分区不可用：找不到仓库根", "error"); return cx.notify(); }
     this.busy = true; cx.notify();
     try {
-      const text = serializeTemplate(e.parsed, v, v.body);
-      const roles = this.module === "roles";
-      if (v.name !== e.name) await rename(roles ? this.state : { skillshare: false }, e, v.name, text, roles ? templatesDir() : promptsDir());
-      else await save(e, text);
-      this.say(cx, v.name !== e.name ? `已重命名为 ${v.name}` : "已保存");
+      const text = serializeTemplate(e.parsed, { ...v, scope: scopeValue(e.parsed, v.scope) }, v.body);
+      if (roles) {
+        if (v.name !== e.name) await rename(this.state, e, v.name, text);
+        else await save(e, text);
+      } else if (v.name !== e.name || dir !== e.dir) {
+        await move(e, dir, v.name, text);
+      } else await save(e, text);
+      this.say(cx, v.name !== e.name ? `已重命名为 ${v.name}`
+        : dir !== e.dir ? (dir === promptsDir() ? "已移到全局模板" : "已移到项目模板") : "已保存");
       await this.reload(cx, v.name);
     } catch (err) {
       const m = message(err);
@@ -422,7 +461,8 @@ export default class Templates extends View {
     run("pane.focus", { terminal: term });
     cx.write_to_clipboard(text);
     run("terminal.paste");
-    this.say(cx, `已把「${entry.name}」插入终端`);
+    const holes = placeholders(text);
+    this.say(cx, holes.length ? `已插入，占位符 ${holes.join(" / ")} 需要你替换` : `已把「${entry.name}」插入终端`);
     cx.notify();
   }
 
@@ -434,6 +474,17 @@ export default class Templates extends View {
       .child(div().flex_none().text_size(S().small).text_color(t.dim).child(open ? "▾" : "▸"))
       .child(div().min_w(0).truncate().font_semibold().text_size(S().small).child(name))
       .child(div().flex_none().text_size(S().tiny).text_color(t.dim).child(String(count)));
+  }
+
+  // Which folder a prompt belongs to: the global one, or this project's.
+  scopeChoice(t, scope, onPick) {
+    const noProject = !this.projectDir;
+    return h_flex().gap(6).items_center()
+      .children([
+        choice("scope-global", "全局", scope === SCOPE_GLOBAL, t, (cx) => onPick(SCOPE_GLOBAL, cx)),
+        choice("scope-project", "此项目", scope === SCOPE_PROJECT, t, (cx) => onPick(SCOPE_PROJECT, cx), { disabled: noProject }),
+      ])
+      .children([noProject ? div().text_size(S().tiny).text_color(t.dim).child("找不到仓库根，放不进项目") : null].filter(Boolean));
   }
 
   toggleGroup(name) {
@@ -456,6 +507,42 @@ export default class Templates extends View {
     return rows;
   }
 
+  // The header of one section: the project's templates or the global ones.
+  sectionHeader(t, name, count) {
+    return h_flex().id(`section-${name}`).px(10).py(6).mx(6).gap(8).items_center().border_b_1().border_color(t.border)
+      .child(div().min_w(0).truncate().font_semibold().text_size(S().body).child(name))
+      .child(div().flex_none().text_size(S().tiny).text_color(t.dim).child(String(count)));
+  }
+
+  // A section with nothing in it: gray words, and a way to write the first one.
+  emptyNote(t, text, withButton) {
+    return h_flex().px(16).py(10).gap(10).items_center()
+      .child(div().flex_1().min_w(0).text_size(S().small).text_color(t.dim).child(text))
+      .children([withButton ? button("new-empty", "新建", t, () => openDialog({ role: "create", mode: "new", module: "prompts" }, 480, 560), { kind: "solid", icon: "plus" }) : null].filter(Boolean));
+  }
+
+  // The prompts: the project's own templates first, then the global ones, each with its groups.
+  promptSections(t, shown) {
+    const q = this.searchState().value().trim();
+    const rows = [];
+    for (const s of [{ key: SCOPE_PROJECT, label: "项目模板" }, { key: SCOPE_GLOBAL, label: "全局模板" }]) {
+      if (s.key === SCOPE_PROJECT && !this.projectDir) continue;
+      const items = shown.filter((e) => e.scope === s.key);
+      if (q && items.length === 0) continue; // a search shows only the sections it hits
+      rows.push(this.sectionHeader(t, s.label, items.length));
+      if (items.length === 0) {
+        rows.push(this.emptyNote(t, s.key === SCOPE_PROJECT ? "还没有项目提示词" : "还没有全局提示词", s.key === SCOPE_GLOBAL));
+        continue;
+      }
+      for (const [name, groupItems] of groupEntries(items)) {
+        const open = q ? true : !this.collapsed.prompts.has(name);
+        rows.push(this.groupHeader(t, name, groupItems.length, open));
+        if (open) rows.push(...this.promptRows(t, groupItems));
+      }
+    }
+    return rows;
+  }
+
   renderList(t, node) {
     const roles = this.module === "roles";
     const s = roles ? this.state : this.prompts, entries = this.entries();
@@ -464,14 +551,21 @@ export default class Templates extends View {
       || field(e.parsed, "description").toLowerCase().includes(q)) : entries;
     const where = roles
       ? (s?.sourceDir ? `${tilde(templatesDir(), home())} → ${tilde(s.sourceDir, home())}` : tilde(templatesDir(), home()))
-      : tilde(promptsDir(), home());
-    const rows = this.groupRows(t, shown, roles);
+      : this.projectDir
+        ? `${tilde(promptsDir(), home())} · ${tilde(this.projectDir, home())}`
+        : tilde(promptsDir(), home());
+    const rows = roles ? this.groupRows(t, shown, true) : this.promptSections(t, shown);
+    const rowsBox = () => v_flex().id("rows").flex_1().min_h(0).py(4).gap(2).overflow_y_scrollbar().children(rows);
     const actions = [iconButton("reload", "reload", "重新加载", t, (_e, cx) => cx.spawn(async (cx) => this.reload(cx)))];
-    actions.push(button("new", "新建", t, () => openDialog({ role: "create", mode: "new", module: roles ? "roles" : "prompts" }, 460, 300), { icon: "plus" }));
+    actions.push(button("new", "新建", t, () => openDialog({ role: "create", mode: "new", module: roles ? "roles" : "prompts" }, roles ? 460 : 480, roles ? 300 : 560), { icon: "plus" }));
     return v_flex().size_full().min_h(0)
       .child(this.header(t, node, { mark: true, title: "模板", search: searchBox("search", this.searchState(), t) }, actions))
       .child(this.moduleBar(t))
       .child(div().flex_none().px(14).py(6).truncate().text_size(S().tiny).text_color(t.dim).child(where))
+      .children([!roles && !this.projectDir
+        ? div().flex_none().px(14).pb(6).truncate().text_size(S().tiny).text_color(t.dim)
+          .child("项目模板不可用：当前目录不在 Git 仓库里，找不到仓库根")
+        : null].filter(Boolean))
       .child((roles ? this.error : this.promptError)
         ? v_flex().p(14).gap(6).child(div().text_color(t.ansi1).child("读不了模板目录")).child(div().text_size(S().small).text_color(t.muted).child(roles ? this.error : this.promptError))
         : !s ? div().p(14).text_color(t.dim).child("加载中…")
@@ -479,11 +573,10 @@ export default class Templates extends View {
           ? roles
             ? v_flex().p(14).gap(10).child(div().text_color(t.muted).child("还没有模板。模板就是 hc 启动智能体时用的角色：hc run <名字> \"任务\"。"))
               .child(h_flex().child(button("new-empty", "新建模板", t, () => openDialog({ role: "create", mode: "new" }, 460, 300), { kind: "solid", icon: "plus" })))
-            : v_flex().p(14).gap(10).child(div().text_color(t.muted).child("还没有提示词。提示词是插进对话框的一段话，放在 ~/.config/herdr-core/prompts/*.md。"))
-              .child(h_flex().child(button("new-empty", "新建提示词", t, () => openDialog({ role: "create", mode: "new", module: "prompts" }, 460, 300), { kind: "solid", icon: "plus" })))
+            : rowsBox()
         : shown.length === 0
           ? div().p(14).text_color(t.dim).child(roles ? "没有匹配的模板" : "没有匹配的提示词")
-          : v_flex().id("rows").flex_1().min_h(0).py(4).gap(2).overflow_y_scrollbar().children(rows))
+          : rowsBox())
       .child(h_flex().h(34).flex_none().px(14).items_center().border_t(1).border_color(t.border)
         .child(this.noticeLine(t) ?? div().flex_1().text_size(S().small).text_color(t.dim).child(roles
           ? (s?.skillshare && s?.sourceDir ? "已与 skillshare 关联：改动会写回你的源目录" : "点击模板可查看或编辑")
@@ -497,7 +590,7 @@ export default class Templates extends View {
     const nameErr = v.name !== entry.name ? nameProblem(v.name, this.entries().map((x) => x.name), entry.name) : null;
     const local = Boolean(localSpace());
     const actions = prompts ? [
-      iconButton("d-copy", "copy", "复制一份", t, () => openDialog({ role: "create", mode: "copy", from: entry.name, module: "prompts" }, 460, 240)),
+      iconButton("d-copy", "copy", "复制一份", t, () => openDialog({ role: "create", mode: "copy", from: entry.name, module: "prompts" }, 460, 300)),
       iconButton("d-edit", "edit", local && focused()?.pane ? "在终端旁边的 $EDITOR 里打开文件" : "在这台电脑上显示一个空间来打开", t,
         () => this.editorPane(entry), { disabled: !local || !focused()?.pane }),
       iconButton("d-remove", "trash", "删除", t, () => openDialog({ role: "remove", name: entry.name, module: "prompts" }, 460, 240), { color: t.ansi1 }),
@@ -521,6 +614,12 @@ export default class Templates extends View {
         .children([nameErr ? div().text_size(S().tiny).text_color(t.ansi1).child(nameErr) : null].filter(Boolean))
         .child(label("描述", t)).child(inputBox("f-desc", f.description, t, { size: S().small }))
         .child(label("分类", t)).child(inputBox("f-group", f.group, t, { size: S().small }))
+        .children([
+          prompts ? label("参数提示", t) : null,
+          prompts ? inputBox("f-args", f.args, t, { size: S().small }) : null,
+          prompts ? label("范围", t) : null,
+          prompts ? this.scopeChoice(t, f.scope, (s, cx) => { f.scope = s; cx.notify(); }) : null,
+        ].filter(Boolean))
         .child(label(prompts ? "插入正文" : "命令", t)).child(inputBox("f-cmd", f.command, t, { mono: !prompts, size: S().small }))
         .child(h_flex().pt(4).items_center().child(label(prompts ? "提示词正文" : "角色指令", t)).child(div().flex_1())
           .child(div().text_size(S().tiny).text_color(t.dim).child(prompts ? "插进对话框的正文" : "在任务之前发送")))
@@ -537,17 +636,30 @@ export default class Templates extends View {
   initDialog(cx) {
     const p = blockProps();
     this.busy = false; this.err = null;
+    this.projectDir = null;
+    // The project's own prompt folder needs the repo root of the focused terminal.
+    if (!checking()) cx.spawn(async (cx) => {
+      this.projectDir = await projectPromptsDir(workDir());
+      if (p.role === "create" && p.mode === "copy") {
+        // A copy's free name needs the folder; it replaces the first guess once read.
+        const list = p.module === "prompts" ? await loadPrompts(this.projectDir).catch(() => null) : await load().catch(() => null);
+        if (list) {
+          this.nameIn.set_value(copyName(p.from, list.entries.map((e) => e.name)));
+          const from = list.entries.find((e) => e.name === p.from);
+          if (from?.scope) this.scope = from.scope;
+        }
+      }
+      cx.notify();
+    });
     if (p.role === "create") {
       const prompts = p.module === "prompts";
       this.nameIn = InputState.new({ placeholder: prompts ? "名称，例如 commit-message" : "名称，例如 doc-writer", value: p.mode === "copy" ? `${p.from}-copy` : "" });
-      this.descIn = InputState.new({ placeholder: "它做什么，以及你要给它什么" });
+      this.descIn = InputState.new({ placeholder: prompts ? "这段提示词做什么，什么时候用" : "它做什么，以及你要给它什么" });
+      this.argsIn = InputState.new({ placeholder: "$1、$ARGUMENTS、${1:-default}" });
+      this.bodyIn = TextareaState.new({ placeholder: "插进对话框的正文", rows: 8, value: prompts ? promptStarter() : "" });
+      this.scope = SCOPE_GLOBAL;
       for (const input of [this.nameIn, this.descIn]) input.on("submit", (_e, cx) => { if (!this.busy) cx.spawn(async (cx) => this.doCreate(cx)); });
       if (!checking()) later(cx, () => this.nameIn.focus());
-      // A copy's free name needs the folder; it replaces the first guess once read.
-      if (p.mode === "copy" && !checking()) cx.spawn(async (cx) => {
-        const list = prompts ? await loadPrompts().catch(() => null) : await load().catch(() => null);
-        if (list) { this.nameIn.set_value(copyName(p.from, list.entries.map((e) => e.name))); cx.notify(); }
-      });
     }
     if (p.role === "run") {
       this.folderIn = InputState.new({ value: startFolder() });
@@ -563,17 +675,21 @@ export default class Templates extends View {
     const prompts = p.module === "prompts";
     this.busy = true; this.err = null; cx.notify();
     try {
-      const s = prompts ? await loadPrompts() : await load(), taken = s.entries.map((e) => e.name);
+      const dir = prompts ? (this.scope === SCOPE_PROJECT ? (this.projectDir ?? await projectPromptsDir(workDir())) : promptsDir()) : null;
+      if (prompts && !dir) throw new Error("项目分区不可用：找不到仓库根");
+      const s = prompts ? await loadPrompts(this.projectDir) : await load(), taken = s.entries.map((e) => e.name);
       const problem = nameProblem(name, taken);
       if (problem) throw new Error(problem);
       let text;
       if (p.mode === "copy") {
         const from = s.entries.find((e) => e.name === p.from);
         if (!from) throw new Error(`${p.from} 已经不在了`);
-        text = serializeTemplate(from.parsed, { name, description: field(from.parsed, "description"), group: field(from.parsed, "group"), command: field(from.parsed, "command") }, from.parsed.body);
-      } else if (prompts) text = promptStarter();
+        text = serializeTemplate(from.parsed, { name, description: field(from.parsed, "description"), group: field(from.parsed, "group"), scope: scopeValue(from.parsed, this.scope), args: field(from.parsed, "args"), command: field(from.parsed, "command") }, from.parsed.body);
+      } else if (prompts) {
+        text = serializeTemplate(promptBase(), { name, description: oneLine(this.descIn.value()), group: "", scope: this.scope === SCOPE_PROJECT ? SCOPE_PROJECT : "", args: oneLine(this.argsIn.value()), command: "" }, this.bodyIn.value());
+      }
       else text = starterText(name, oneLine(this.descIn.value()));
-      await create(prompts ? { skillshare: false } : s, name, text, prompts ? promptsDir() : null);
+      await create(prompts ? { skillshare: false } : s, name, text, dir);
       setShared(CHANGED, { at: Date.now(), select: name });
       this.close();
     } catch (e) { this.err = message(e); this.busy = false; cx.notify(); }
@@ -583,7 +699,7 @@ export default class Templates extends View {
     const p = blockProps();
     this.busy = true; this.err = null; cx.notify();
     try {
-      const list = p.module === "prompts" ? await loadPrompts() : await load();
+      const list = p.module === "prompts" ? await loadPrompts(this.projectDir ?? await projectPromptsDir(workDir())) : await load();
       const e = list.entries.find((x) => x.name === p.name);
       if (e) await remove(e);
       setShared(CHANGED, { at: Date.now(), select: null });
@@ -612,6 +728,12 @@ export default class Templates extends View {
         .children(buttons));
   }
 
+  // The prompt body in the new-prompt dialog: a plain text area.
+  bodyBox(t) {
+    return div().id("c-body").flex_1().min_h(120).p(8).rounded(7).border_1().border_color(t.border).bg(t.background).cursor_text().on_mouse_down("left", stop)
+      .child(Textarea.new(this.bodyIn).size_full().text_size(S().small).text_color(t.foreground));
+  }
+
   renderDialog(_cx) {
     const t = theme(), p = blockProps();
     const cancel = button("cancel", "取消", t, () => this.close(), { disabled: this.busy });
@@ -623,7 +745,13 @@ export default class Templates extends View {
         copy ? (prompts ? "内容一样，只是换了个名字。" : "同样的命令和说明，只是换了个名字。")
           : prompts ? "起手模板：先写清这段提示词干什么用、什么时候用。" : "从一个你填内容的骨架开始。名字就是传给 hc run 的那个。",
         [label("名称", t), inputBox("c-name", this.nameIn, t),
-          copy || prompts ? null : label("描述", t), copy || prompts ? null : inputBox("c-desc", this.descIn, t, { size: S().small })],
+          prompts ? label("范围", t) : null,
+          prompts ? this.scopeChoice(t, this.scope, (s, cx) => { this.scope = s; cx.notify(); }) : null,
+          copy ? null : label("描述", t), copy ? null : inputBox("c-desc", this.descIn, t, { size: S().small }),
+          prompts && !copy ? label("参数提示", t) : null,
+          prompts && !copy ? inputBox("c-args", this.argsIn, t, { size: S().small }) : null,
+          prompts && !copy ? label("正文", t) : null,
+          prompts && !copy ? this.bodyBox(t) : null].filter(Boolean),
         [cancel, button("create", this.busy ? "创建中…" : copy ? "复制一份" : "新建", t, go, { kind: "solid", disabled: this.busy })]);
     }
     if (p.role === "remove") {

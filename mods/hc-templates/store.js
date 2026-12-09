@@ -44,18 +44,50 @@ export async function load() {
   return { entries, skillshare, sourceDir: sourceDirOf(entries) };
 }
 
-// The prompts folder: the same .md files, but plain ones (no skillshare links).
-// A missing folder is an empty list, not an error.
-export async function loadPrompts() {
-  const out = await sh(LIST, [promptsDir()]);
+// The repo root of a folder: the nearest ancestor with a .git. Null when there is none.
+export async function repoRoot(cwd) {
+  if (!cwd) return null;
+  const r = await sh(`d="$1"
+while [ -n "$d" ] && [ "$d" != "/" ]; do
+  if [ -e "$d/.git" ]; then echo "$d"; exit 0; fi
+  d=$(dirname "$d")
+done
+exit 1`, [cwd]).catch(() => null);
+  return r ? r.trim() : null;
+}
+
+// The project's own prompt folder: <repo root>/.musey/prompts. Null when there is no repo.
+export async function projectPromptsDir(cwd) {
+  const root = await repoRoot(cwd);
+  return root ? `${root}/.musey/prompts` : null;
+}
+
+// One prompt folder: the .md files in it, plain ones (no skillshare links).
+async function loadFolder(dir, scope) {
+  const out = await sh(LIST, [dir]);
   const { entries } = parseListing(out);
   await Promise.all(entries.map(async (e) => {
     const text = await readTextFile(e.real ?? e.path).catch(() => null);
     e.broken = text === null;
     e.text = text ?? "";
     e.parsed = parseTemplate(e.text);
+    e.scope = scope;
+    e.dir = dir;
   }));
-  return { entries, exists: out.includes("D\n") };
+  return { entries, exists: out.includes("D\n"), dir };
+}
+
+// The prompt folders: the global one, and the project's when a repo is in sight.
+// `entries` holds them both, each tagged with its scope.
+export async function loadPrompts(projectDir = null) {
+  const global = await loadFolder(promptsDir(), "global");
+  const project = projectDir ? await loadFolder(projectDir, "project") : null;
+  return {
+    entries: [...global.entries, ...(project?.entries ?? [])],
+    exists: global.exists,
+    dir: global.dir,
+    project,
+  };
 }
 
 // Saves new text over a template, only if the file still holds what was loaded.
@@ -99,6 +131,15 @@ export async function rename(state, entry, name, text, linkDir = templatesDir())
 // Deletes the template: the link and the file it points to, or the plain file.
 export async function remove(entry) {
   await sh('rm -f -- "$1"; [ -z "$2" ] || [ "$2" = "$1" ] || rm -f -- "$2"', [entry.path, entry.real ?? ""]);
+}
+
+// Moves a template to another folder under a new name: writes it there, drops it here.
+export async function move(entry, dir, name, text) {
+  await sh('mkdir -p "$1"', [dir]);
+  const real = `${dir}/${name}.md`;
+  await writeTextFile(real, text, null);
+  await remove(entry);
+  return real;
 }
 
 // Starts a template as an agent in a new tab of a space on this computer. hc delivers the
