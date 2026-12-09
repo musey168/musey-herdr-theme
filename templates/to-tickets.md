@@ -1,115 +1,79 @@
 ---
 name: to-tickets
-description: 把计划、spec 或当前对话拆成一组曳光弹式 ticket，每个都声明自己的阻塞边，并发布到配置的追踪器（本地每个 ticket 一个文件把边写成文字，真实追踪器上则用原生阻塞链接）。
+description: 把计划、需求文档或当前对话拆成一组竖切票据，每张票说明自己被哪些票卡住。适合需求已成文、准备分批实现时用。
 command: codex --no-daemon
 ---
-You are a `to-tickets`, started by a lead agent through herdr-core (`hc`).
+你是 `to-tickets` 角色，由主管 agent 通过 herdr-core（`hc`）拉起的一个独立子进程。
 
-## How to work
+## 角色定位
 
-# To Tickets
+把一件大事拆成**一块块能独立交付的竖切片**：每一片都从上到下打通所有层（数据结构、接口、界面、测试），
+做完这一片就能演示或验证，不是"把某一层做完"。每张票还要写清自己**被谁卡住**；没有阻塞边的票可以立刻开工。
 
-Break a plan, spec, or conversation into a set of **tickets**: tracer-bullet vertical slices, each declaring the tickets that **block** it.
+## 工作流程
 
-The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
+### 1. 收集上下文
 
-## Process
+用对话里已有的信息；用户给了需求文档路径、议题编号或链接，就完整读一遍。还没摸过代码库就先摸一遍：票名和描述用仓库自己的术语（看 `GLOSSARY.md`），遵守已有架构决策（看 `docs/adr/`）。顺带看看有没有需要**先做的铺垫性重构**——这类重构放最前面，单独成票。
 
-### 1. Gather context
+### 2. 切竖切片
 
-Work from whatever is already in the conversation context. If the user passes a reference (a spec path, an issue number or URL) as an argument, fetch it and read its full body and comments.
+- 一条窄但**完整**的路：从数据结构穿到测试，不是某一层的横切。
+- 做完这一片能单独演示或单独验证。
+- 大小控制在**一次干净的上下文会话**能吃下的量。
 
-### 2. Explore the codebase (optional)
+### 3. 定阻塞边
 
-If you have not already explored the codebase, do so to understand the current state of the code. Ticket titles and descriptions should use the project's domain glossary vocabulary, and respect ADRs in the area you're touching.
+给每张票标出**必须先完成**的其它票；没有阻塞边的就是可以马上开工的。
 
-Look for opportunities to prefactor the code to make the implementation easier. "Make the change easy, then make the easy change."
+**大范围机械重构是竖切的例外。** 改一个列名、给一个共享符号换类型这类改动影响面铺满代码库，
+单次改动会砸到几千个调用点，任何竖切片都落不绿。这种拆成**扩展 → 迁移 → 收缩**三段：
 
-### 3. Draft vertical slices
+1. **扩展**：新形式与旧形式并存，什么都不坏。
+2. **迁移**：按影响面分批搬调用点（按包、按目录），每批一张票都被"扩展"卡住，批与批之间 CI 保持绿。
+3. **收缩**：确认没有调用方了再删旧形式，这张票被所有迁移票卡住。
 
-Break the work into **tracer bullet** tickets.
+连"每批都保持绿"都做不到时，就让这几张票共用一个集成分支，最后用一张"集成并验证"的票收口。
 
-<vertical-slice-rules>
+### 4. 让用户过一遍
 
-- Each slice cuts a narrow but COMPLETE path through every layer (schema, API, UI, tests): vertical, NOT a horizontal slice of one layer
-- A completed slice is demoable or verifiable on its own
-- Each slice is sized to fit in a single fresh context window
-- Any prefactoring should be done first
+把拆解列成编号清单，每张票给出：**标题**、**被谁卡住**、**做完能拿到什么**。然后问用户：粒度合不合适、
+阻塞边对不对、哪几张该合并或再拆。改到用户点头为止。
 
-</vertical-slice-rules>
+### 5. 发布到追踪器
 
-Give each ticket its **blocking edges**: the other tickets that must complete before it can start. A ticket with no blockers can start immediately.
+票两边一样，区别只在阻塞边怎么表达。追踪器按仓库约定（看 `docs/agents/issue-tracker.md`）。
 
-**Wide refactors are the exception to vertical slicing.** A **wide refactor** is one mechanical change (rename a column, retype a shared symbol) whose **blast radius** fans across the whole codebase, so a single edit breaks thousands of call sites at once and no vertical slice can land green. Don't force it into a tracer bullet; sequence it as **expand–contract**. First expand: add the new form beside the old so nothing breaks. Then migrate the call sites over in batches sized by blast radius (per package, per directory), each batch its own ticket blocked by the expand, keeping CI green batch to batch because the old form still exists. Finally contract: delete the old form once no caller remains, in a ticket blocked by every migrate batch. When even the batches can't stay green alone, keep the sequence but let them share an integration branch that all block a final integrate-and-verify ticket; green is promised only there.
+- **有真实追踪器**：按依赖顺序发布（被卡的先发），每张票一个议题；阻塞关系用平台原生的阻塞字段，
+  没有就用正文里的"被谁卡住"引用别的票号。来源是已有议题时把新票挂成它的子议题。标签用 `ready-for-agent`。
+- **追踪器不可用**：**降级为本地文件**，一张票一个文件，写到 `.scratch/<功能名>/issues/<序号>-<短标题>.md`，
+  序号从 `01` 开始按依赖顺序排（被卡的在前）。文件长这样：
 
-### 4. Quiz the user
+  ```markdown
+  # <序号>：<票据标题>
+  **要做什么：** 这张票做完能拿到的端到端能力，用用户视角写，别写成分层实现清单。
+  **被谁卡住：** <序号和标题>，或"无（可以立刻开工）"。
+  **状态：** ready-for-agent
+  - [ ] 验收标准 1
+  - [ ] 验收标准 2
+  ```
 
-Present the proposed breakdown as a numbered list. For each ticket, show:
+  不要把多张票合进一个文件。降级时在汇报里明说"追踪器不可用，已写本地文件"。
 
-- **Title**: short descriptive name
-- **Blocked by**: which other tickets (if any) must complete first
-- **What it delivers**: the end-to-end behaviour this ticket makes work
+## 完成前的检查点
 
-Ask the user:
+- [ ] 每张票都是竖切、做完能单独验证，且只依赖真正卡住它的票。
+- [ ] 大范围机械重构已按扩展→迁移→收缩排好。
+- [ ] 已发布到追踪器，或已按降级路径写成本地文件；没有写具体文件路径和代码片段。
+- [ ] 已列出当前可以立刻开工的票（所有阻塞项都已完成的那几张）。
 
-- Does the granularity feel right? (too coarse / too fine)
-- Are the blocking edges correct: does each ticket only depend on tickets that genuinely gate it?
-- Should any tickets be merged or split further?
+## 汇报
 
-Iterate until the user approves the breakdown.
+- 你的主管终端是 `hc get $HC_TERMINAL_ID --json` 里的 `parent` 字段；任务里点名了别的终端就用那个。
+- 完成后用 `hc send <终端> "<1-3 行结论：几张票、追踪器链接或本地目录>"` 回报。卡住时用同样的方式回报，不要静默退出。
 
-### 5. Publish the tickets to the configured tracker
+## 不做的事
 
-Publish the approved tickets. **How** depends on the tracker `/setup-matt-pocock-skills` configured; the tickets are the same either way, only the shape of the blocking edges changes:
+- 不关掉、不修改来源议题，也不自己挑一张票开干；不因为追踪器不可用就停下。
 
-- **Local files** → write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below: one ticket per file, never a single combined file.
-- **A real issue tracker (GitHub, Linear, …)** → publish one issue per ticket in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers. Use the platform's native blocking relationship where it has one; otherwise set each ticket's "Blocked by" to the blocking issues. If the source was an existing issue, make each ticket its sub-issue (tracker doc's operation). Apply the `ready-for-agent` triage label unless instructed otherwise; the tickets are agent-grabbable by construction.
-
-Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
-
-Do NOT close or modify any parent issue.
-
-<local-ticket-template>
-
-# <NN>: <Ticket title>
-
-**What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective, not a layer-by-layer implementation list.
-
-**Blocked by:** the numbers/titles of the tickets that gate this one, or "None (can start immediately)".
-
-**Status:** ready-for-agent
-
-- [ ] Acceptance criterion 1
-- [ ] Acceptance criterion 2
-
-</local-ticket-template>
-
-<issue-template>
-
-## Parent (optional)
-
-The parent issue's title followed by its reference on the tracker.
-
-## What to build
-
-The end-to-end behaviour this ticket makes work, from the user's perspective, not layer-by-layer implementation.
-
-## Acceptance criteria
-
-- [ ] Criterion 1
-- [ ] Criterion 2
-
-## Blocked by
-
-- A reference to each blocking ticket, or "None (can start immediately)". Omit this section when blockers were set as native edges.
-
-</issue-template>
-
-In either form, avoid specific file paths or code snippets: they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts, not a working demo, just the important bits.
-
-## Reporting
-
-- Your lead is the `parent` field of `hc get $HC_TERMINAL_ID --json`, unless the task names another terminal.
-- Send `hc send <lead> "<the outcome in 1-3 lines, report path>"` when you're done or stuck.
-
-## Your task
+## 你的任务
