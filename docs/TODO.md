@@ -28,7 +28,6 @@
 
 - [ ] 上下文用量指示（thinkrail 中优先级项）：显示当前会话上下文占用比例，取不到就显示「不可用」，不装样子（`docs/thinkrail-调研.md` 该抄清单中优先级「中」）（台账 R35）
 - [ ] 三台服务器恢复登记：**网络阻塞，非配置问题**（19:50 复测：chantou-* 直连与代理都被掐断，shuning-test 已 connected）；网络一恢复跑 `hc machine add <名> --name <名>` 即可（台账 J11）
-- [ ] 仓库 CI 实跑一次确认绿灯（台账 F7）
 - [ ] 左侧栏收口：左侧三块（空间 / 智能体 / 工作区）间距、字号、圆角、hover 统一 + 真实点击验证（台账 E3 / E4）
 - [ ] `mods/todo/model.js` 改引共享解析 `./agent-log.js`（源已在 `shared/agent-log.js`，`tools/sync-shared.sh` 负责复制分发；todo 侧还没改）
 
@@ -53,7 +52,7 @@
 - [x] W21 清理 + 合并 + 补齐（t9g / `tools/`、`prompts/`、`mods/projects/`、`mods/goals/`、`shared/`、`install.sh`）：删 `tools/dispatch/`（走废弃 codex 运行时，被 `musey run` 覆盖）、删 13 个一句话提示词模板（27 → 14）、四个改官方 `sheet-tabs` 的补丁脚本合成 `tools/patch_sheet_tabs.py`（幂等）、官方 worktree 入口下线（`tools/patch_worktree_menu.py`）、新增 `shared/agent-log.js` + `tools/sync-shared.sh`、清 `shared.json` 15 个死键、补 `mods/projects/icons/panel.svg`（顶栏「项目」按钮原来没图标）、`run-all.sh` 接入 `node --test`（现 123 项全过）
 - [x] 删掉批量派工器 `tools/dispatch/dispatch.sh`（2026-12-09 清理：走废弃 codex 运行时，7 个 manifest 任务书全丢，与台账 J14「只用可见会话」冲突，功能已被 `musey run` 覆盖）
 - [x] 提示词分层方案落地：14 留 skill、模板层改用社区模板、原「19 转模板」作废
-- [x] 仓库 CI：`.github/workflows/acceptance.yml` 已接 push / PR 触发
+- [x] 仓库 CI：`.github/workflows/acceptance.yml` 已接 push / PR 触发；**2026-12-09 22:33 首次实跑绿灯**（前三次红：全新克隆缺生成物、CI 机器没装社区模板、CI 机器没有 pi，三处都已修，run 48325240155）
 - [x] 右侧待办块：读 Codex 会话里的 `update_plan`，做成可勾选清单（端到端验收通过，22 项单测全过）
 - [x] 顶栏面板按钮换代（J10）：官方「变更」下线，换成「文件 / 项目 / 目标 / 待办 / 模板」
 - [x] 右侧评审块 —— **已砍**，不做（台账 J8）
