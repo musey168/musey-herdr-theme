@@ -73,9 +73,10 @@ def apply_file(path, zh):
             # 单个英文词：全小写的多半是内部 id，跳过；大写开头的是界面文案
             if not en[0].isupper():
                 continue
-        elif re.fullmatch(r"[\w./:#@\-]+", en) and (
-            en[0].islower() or any(c in en for c in "./:@_")
+        elif re.fullmatch(r"[\w./#@\-]+\w", en) and (
+            en[0].islower() or any(c in en for c in "./@_")
         ):
+            # 路径/id 样子的跳过；但句末冒号的标签（Computer:）是文案，得放过
             continue
         if en.startswith(
             ("mods/", "${ASSETS}", "chevron-", "close-", "face-", "mi-", "ph-",
@@ -115,8 +116,9 @@ def main():
             print(f"跳过 {part}: 没有翻译文件")
             continue
         for rel in files:
-            # Herdr 加载的是 <mod>-edited/（用户在 app 里改过的那份），<mod>/ 会被它重新解压回原样，
-            # 两份都写才不会被覆盖掉。
+            # Herdr 启动时会把内置 mod 的原位文件重解压回官方原版，用户改过的挪进 <mod>-edited*/ 历史副本，
+            # 而实际加载的是原位（实测：原位是英文时界面就是英文）。所以原位必须写，
+            # edited 副本也写一份兜底 —— app 再解压时历史副本还能当参照。
             paths = [os.path.join(MODS, rel)] + edited_copy(rel)
             if not any(os.path.exists(p) for p in paths):
                 print(f"  缺失 {rel}")

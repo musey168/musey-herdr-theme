@@ -370,17 +370,28 @@
                           }
                         },
                         {
-                          "id": "changes",
+                          "id": "projects",
                           "type": "block",
                           "content": {
-                            "mod": "changes",
-                            "props": {
-                              "bare": true
-                            }
+                            "mod": "projects"
+                          }
+                        },
+                        {
+                          "id": "todo",
+                          "type": "block",
+                          "content": {
+                            "mod": "todo"
+                          }
+                        },
+                        {
+                          "id": "goals",
+                          "type": "block",
+                          "content": {
+                            "mod": "goals"
                           }
                         }
                       ],
-                      "active": "files"
+                      "active": "todo"
                     }
                   ],
                   "size": {

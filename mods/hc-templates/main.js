@@ -60,14 +60,16 @@ const startFolder = () => (localSpace() ? focused()?.cwd || localSpace().folder 
 // Where to look for the project: the focused terminal's own directory, then the space's.
 const workDir = () => focused()?.cwd ?? localSpace()?.folder ?? null;
 
-// Starts a template in a new tab of the shown space, names the tab after it and shows it.
+// Starts a template in a new tab of the shown space, names the tab after it, leaves it in the
+// background.
 async function launch(cx, name, space, cwd, task) {
   const r = await start(name, { space, cwd, task });
   // The terminal becomes a tab once Herdr sees its labels.
   for (let i = 0; i < 40 && !spaces().some((sp) => sp.tabs?.some((tb) => tb.id === r.tab)); i++) await cx.sleep(100);
   run("tab.rename", { id: r.tab, name });
-  run("tab.select", { id: r.tab });
+  // The tab stays in the background: running a role by hand must not steal the focus.
   if (r.sent === false) notify({ title: `${name} 启动时没有任务`, body: `${r.reason ?? "还没准备好。"} Read it with hc read ${r.address}.`, level: "warning" });
+  else notify({ title: `${name} 已在后台启动`, body: `地址 ${r.address}。面板不自动切换标签页，用 hc read ${r.address} 看它的输出。` });
   return r;
 }
 
@@ -428,8 +430,8 @@ export default class Templates extends View {
               program ? pill(program, t) : null, model ? pill(model, t, t.accent) : null,
               e.link ? icon("link", 11, t.dim) : null].filter(Boolean)))
           .child(this.description(field(e.parsed, "description"), t)))
-        .child(iconButton(`run-${e.name}`, "play", localSpace() ? `在新标签页运行 ${e.name}` : "在这台电脑上显示一个空间来运行", t,
-          () => openDialog({ role: "run", name: e.name }, 520, 420), { disabled: !localSpace() || e.broken, color: t.ansi2, icon: 12 }));
+        .child(iconButton(`run-${e.name}`, "play", localSpace() ? `手动运行 ${e.name}（次级入口，通常由 codex 总管派发）` : "在这台电脑上显示一个空间来运行", t,
+          () => openDialog({ role: "run", name: e.name }, 520, 420), { disabled: !localSpace() || e.broken, color: t.muted, icon: 12 }));
     });
   }
 
@@ -561,6 +563,8 @@ export default class Templates extends View {
     return v_flex().size_full().min_h(0)
       .child(this.header(t, node, { mark: true, title: "模板", search: searchBox("search", this.searchState(), t) }, actions))
       .child(this.moduleBar(t))
+      .children([roles ? div().flex_none().px(14).py(6).text_size(S().small).text_color(t.muted)
+        .child("角色由 codex 总管在会话里一句话派发；这里用于管理模板与手动运行") : null].filter(Boolean))
       .child(div().flex_none().px(14).py(6).truncate().text_size(S().tiny).text_color(t.dim).child(where))
       .children([!roles && !this.projectDir
         ? div().flex_none().px(14).pb(6).truncate().text_size(S().tiny).text_color(t.dim)
@@ -595,8 +599,8 @@ export default class Templates extends View {
         () => this.editorPane(entry), { disabled: !local || !focused()?.pane }),
       iconButton("d-remove", "trash", "删除", t, () => openDialog({ role: "remove", name: entry.name, module: "prompts" }, 460, 240), { color: t.ansi1 }),
     ] : [
-      iconButton("d-run", "play", local ? "在新标签页里运行" : "在这台电脑上显示一个空间来运行", t,
-        () => openDialog({ role: "run", name: entry.name }, 520, 420), { disabled: !local || entry.broken, color: t.ansi2, icon: 12 }),
+      iconButton("d-run", "play", local ? "手动运行（次级入口，通常由 codex 总管派发）" : "在这台电脑上显示一个空间来运行", t,
+        () => openDialog({ role: "run", name: entry.name }, 520, 420), { disabled: !local || entry.broken, color: t.muted, icon: 12 }),
       iconButton("d-copy", "copy", "复制一份", t, () => openDialog({ role: "create", mode: "copy", from: entry.name }, 460, 240)),
       iconButton("d-edit", "edit", local && focused()?.pane ? "在终端旁边的 $EDITOR 里打开文件" : "在这台电脑上显示一个空间来打开", t,
         () => this.editorPane(entry), { disabled: !local || !focused()?.pane }),
@@ -765,7 +769,7 @@ export default class Templates extends View {
     }
     if (p.role === "run") {
       const go = (_e, cx) => cx.spawn(async (cx) => this.doRun(cx));
-      return this.dialog(t, `运行 ${p.name}`, "把它作为 agent 在当前空间的新标签页里启动。hc 会先发模板的说明，再发你的任务。",
+      return this.dialog(t, `手动运行 ${p.name}`, "手动入口：把它作为 agent 在当前空间的新标签页里启动，启动后不自动切换过去。hc 会先发模板的说明，再发你的任务。通常这一步由 codex 总管在会话里一句话派发。",
         [label("目录", t), inputBox("r-folder", this.folderIn, t, { mono: true, size: S().small }),
           label("任务", t),
           div().id("r-task").flex_1().min_h(80).p(8).rounded(7).border_1().border_color(t.border).bg(t.background).cursor_text().on_mouse_down("left", stop)

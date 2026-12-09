@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "待办",
+  "overlay": { "width": 420, "height": 560 },
+  "palette": [
+    { "title": "待办", "command": "mod.open", "args": { "name": "todo" }, "words": "待办 todo 清单 会话计划" }
+  ]
+}

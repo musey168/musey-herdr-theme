@@ -1,7 +1,0 @@
-recon|/tmp/tasks/00-recon.md
-eco|/tmp/tasks/02-eco.md
-manual|/tmp/tasks/03-manual.md
-museycli|/tmp/tasks/04-musey-cli.md
-readme|/tmp/tasks/05-readme.md
-ci|/tmp/tasks/01-ci.md
-reviewtodo|/tmp/tasks/06-review-todo.md

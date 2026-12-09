@@ -27,6 +27,45 @@ UI_CTX = re.compile(
 )
 
 
+def strip_comments(src):
+    """去掉 // 和 /* */ 注释，保留字符串里的同形字符。
+
+    不去注释会把 // A space's checkout: "main" (a repo 这类英文注释当界面文案抽出来。
+    """
+    out = []
+    i, n, quote = 0, len(src), None
+    while i < n:
+        c = src[i]
+        if quote:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(src[i + 1])
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+            i += 1
+            continue
+        if c in "\"'`":
+            quote = c
+            out.append(c)
+            i += 1
+            continue
+        if c == "/" and i + 1 < n and src[i + 1] == "/":
+            while i < n and src[i] != "\n":
+                i += 1
+            continue
+        if c == "/" and i + 1 < n and src[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (src[i] == "*" and src[i + 1] == "/"):
+                i += 1
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def walk_js():
     for mod in sorted(os.listdir(MODS)):
         mdir = os.path.join(MODS, mod)
@@ -41,7 +80,12 @@ def walk_js():
 def main():
     out = {}
     for mod, path in walk_js():
-        src = open(path, encoding="utf-8").read()
+        try:
+            with open(path, encoding="utf-8") as f:
+                src = strip_comments(f.read())
+        except OSError as exc:
+            print(f"  跳过 {path}: {exc}", file=sys.stderr)
+            continue
         rel = os.path.relpath(path, MODS)
         found = []
         for m in STR.finditer(src):
@@ -57,7 +101,11 @@ def main():
                 found.append(val)
         if found:
             out[rel] = found
-    json.dump(out, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    try:
+        with open(OUT, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False, indent=1)
+    except OSError as exc:
+        sys.exit(f"写不了 {OUT}：{exc}")
     total = sum(len(v) for v in out.values())
     print(f"{len(out)} 个文件, {total} 条候选字符串 -> {OUT}")
     for k, v in sorted(out.items(), key=lambda kv: -len(kv[1]))[:15]:

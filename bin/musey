@@ -16,6 +16,7 @@ SKILL_DIR="${MUSEY_SKILL_DIR:-$HOME/.codex/skills}"
 JUST_JSON=0
 JUST_YES=0
 OPT_CWD=""
+OPT_NAME=""
 ARGS=()
 
 die() { printf 'musey: %s\n' "$*" >&2; exit 1; }
@@ -32,6 +33,12 @@ while [ $# -gt 0 ]; do
       OPT_CWD="$1"
       ;;
     --cwd=*) OPT_CWD="${1#--cwd=}" ;;
+    --name)
+      shift || true
+      [ $# -gt 0 ] || die "--name needs a session name"
+      OPT_NAME="$1"
+      ;;
+    --name=*) OPT_NAME="${1#--name=}" ;;
     --json) JUST_JSON=1 ;;
     --yes|-y) JUST_YES=1 ;;
     --help|-h) ARGS[${#ARGS[@]}]="help" ;;
@@ -83,20 +90,31 @@ template_exists() {
   template_names | grep -Fqx "$1"
 }
 
-require_agent() {
-  hc get "$1" --json >/dev/null 2>&1 || die "no such agent: $1 (see 'musey ls')"
+# The role catalog as TSV: name, description, command.
+role_rows() {
+  local rows=""
+  # hc is the source of truth (it reads the files it starts agents from); the files are
+  # the fallback when hc is missing, and the only source when MUSEY_TPL_DIR points elsewhere.
+  if [ -z "${MUSEY_TPL_DIR:-}" ] && have hc; then
+    rows=$(hc templates --json 2>/dev/null | python3 -c 'import json,sys
+for t in json.load(sys.stdin).get("templates",[]):
+    print("\t".join([t.get("name",""), (t.get("description","") or "").replace("\n"," "), t.get("command","") or ""]))' 2>/dev/null)
+  fi
+  if [ -z "$rows" ] && [ -d "$TPL_DIR" ]; then
+    local f n d c
+    for f in "$TPL_DIR"/*.md; do
+      [ -f "$f" ] || continue
+      n=$(sed -n 's/^name:[[:space:]]*//p' "$f" | head -1)
+      d=$(sed -n 's/^description:[[:space:]]*//p' "$f" | head -1)
+      c=$(sed -n 's/^command:[[:space:]]*//p' "$f" | head -1)
+      [ -n "$n" ] && rows="${rows}${n}"$'\t'"${d}"$'\t'"${c}"$'\n'
+    done
+  fi
+  printf '%s' "$rows"
 }
 
-tpl_group() {
-  case "$1" in
-    setup-*|wizard|scaffold-exercises) printf 'Setup' ;;
-    writing-*) printf 'Write' ;;
-    chief-of-staff|handoff) printf 'Staff' ;;
-    code-review|pr|retro) printf 'Review' ;;
-    to-*|grill*|triage|wayfinder|prototype) printf 'Plan' ;;
-    implement*|software-factory|tdd|teach|migrate-to-shoehorn) printf 'Build' ;;
-    *) printf 'Design' ;;
-  esac
+require_agent() {
+  hc get "$1" --json >/dev/null 2>&1 || die "no such agent: $1 (see 'musey ls')"
 }
 
 # TSV rows (stdin) -> JSON array of objects keyed by $1
@@ -210,41 +228,42 @@ cmd_doctor() {
   echo '=> READY: terminal workbench is usable.'
 }
 
-cmd_templates() {
-  local rows=""
-  if have hc; then
-    rows=$(hc templates --json 2>/dev/null | python3 -c 'import json,sys;print("\n".join("%s\t%s" % (t.get("name",""), (t.get("description","") or "").replace("\n"," ")) for t in json.load(sys.stdin).get("templates",[])))' 2>/dev/null)
-  fi
-  if [ -z "$rows" ] && [ -d "$TPL_DIR" ]; then
-    local f n d
-    for f in "$TPL_DIR"/*.md; do
-      [ -f "$f" ] || continue
-      n=$(sed -n 's/^name:[[:space:]]*//p' "$f" | head -1)
-      d=$(sed -n 's/^description:[[:space:]]*//p' "$f" | head -1)
-      [ -n "$n" ] && rows="${rows}${n}"$'\t'"${d}"$'\n'
-    done
-  fi
+# The role catalog: every role hc can start, with what it is for and what starts it.
+# Grouped by command (the one thing hc tells us about a role besides its name and
+# description), sorted by name inside a group, optionally filtered by keyword.
+cmd_roles() {
+  local filter="${1:-}"
+  local rows
+  rows=$(role_rows)
   [ -n "$rows" ] || die "no role templates found (looked in $TPL_DIR and 'hc templates')"
 
   if [ "$JUST_JSON" = "1" ]; then
-    printf '%s' "$rows" | python3 -c 'import json,sys;rows=[l.rstrip("\n").split("\t") for l in sys.stdin if l.strip()];print(json.dumps([{"name":r[0],"description":r[1] if len(r)>1 else ""} for r in rows],ensure_ascii=False,indent=2))'
+    printf '%s' "$rows" | python3 -c 'import json,sys
+rows=[l.rstrip("\n").split("\t") for l in sys.stdin if l.strip()]
+q=sys.argv[1].lower()
+out=[{"name":r[0],"description":r[1],"command":r[2] if len(r)>2 else ""} for r in rows if not q or q in (r[0]+" "+r[1]).lower()]
+print(json.dumps(out,ensure_ascii=False,indent=2))' "$filter"
     return 0
   fi
 
-  local count last="" n d g
-  count=$(printf '%s' "$rows" | grep -c .)
-  printf 'role templates: %s (%s)\n\n' "$count" "$TPL_DIR"
-  printf '%s' "$rows" | while IFS=$'\t' read -r n d; do
-    [ -z "$n" ] && continue
-    printf '%s\t%s\t%s\n' "$(tpl_group "$n")" "$n" "$d"
-  done | sort -t$'\t' -k1,1 -k2,2 | while IFS=$'\t' read -r g n d; do
-    if [ "$g" != "$last" ]; then
-      [ -n "$last" ] && echo
-      printf '== %s\n' "$g"
-      last="$g"
-    fi
-    printf '   %-32s %s\n' "$n" "$d"
-  done
+  printf '%s' "$rows" | python3 -c 'import sys
+rows=[l.rstrip("\n").split("\t") for l in sys.stdin if l.strip()]
+q=sys.argv[1].lower()
+sel=[r for r in rows if not q or q in (r[0]+" "+r[1]).lower()]
+if not sel:
+    print("no role matches: "+q)
+    sys.exit(0)
+groups={}
+for r in sel:
+    groups.setdefault(r[2] if len(r)>2 else "", []).append(r)
+head="roles: %d" % len(sel)
+if q: head += " matching \""+q+"\""
+print(head+" ("+sys.argv[2]+")")
+for cmd in sorted(groups):
+    print()
+    print("== %s (%d)" % (cmd or "(no command)", len(groups[cmd])))
+    for r in sorted(groups[cmd], key=lambda x: x[0]):
+        print("   %-26s %s" % (r[0], r[1]))' "$filter" "$TPL_DIR"
 }
 
 cmd_new() {
@@ -291,10 +310,10 @@ cmd_new() {
 cmd_run() {
   local tpl="${1:-}"
   [ $# -gt 0 ] && shift
-  [ -n "$tpl" ] || die "usage: musey run <template> <task...>"
+  [ -n "$tpl" ] || die "usage: musey run <role> <task...> [--name <session>]"
   local task="$*"
   [ -n "$task" ] || die "task text is required"
-  template_exists "$tpl" || die "unknown template: $tpl (see 'musey templates')"
+  template_exists "$tpl" || die "unknown role: $tpl (see 'musey roles')"
 
   local dir="${OPT_CWD:-$(repo_root "$PWD")}"
   [ -n "$dir" ] || dir="$PWD"
@@ -303,14 +322,31 @@ cmd_run() {
   proj=$(repo_main "$dir")
   [ -n "$proj" ] || proj="$dir"
 
-  local tpart="$tpl" i=1 name
-  [ ${#tpart} -gt 24 ] && tpart="${tpart:0:24}"
-  while :; do
-    name="musey-${tpart}-${i}"
-    hc get "$name" >/dev/null 2>&1 || break
-    i=$((i + 1))
-    [ "$i" -gt 99 ] && die "no free agent name for template $tpl"
-  done
+  local name
+  if [ -n "$OPT_NAME" ]; then
+    name="$OPT_NAME"
+    hc get "$name" >/dev/null 2>&1 && die "session name already in use: $name"
+  else
+    local tpart="$tpl" i=1
+    [ ${#tpart} -gt 24 ] && tpart="${tpart:0:24}"
+    while :; do
+      name="musey-${tpart}-${i}"
+      hc get "$name" >/dev/null 2>&1 || break
+      i=$((i + 1))
+      [ "$i" -gt 99 ] && die "no free session name for role $tpl"
+    done
+  fi
+
+  # musey runs inside the Herdr terminal that dispatches, so HC_TERMINAL_ID here is the
+  # parent. Inside the child that same variable is the child itself, which is why the
+  # address has to be written into the task text instead of left as a variable.
+  local parent="${HC_TERMINAL_ID:-}" raw="$task" note
+  if [ -n "$parent" ]; then
+    note=$(printf '【回报】完成后用 hc send %s 回报（%s 是派你这个会话的父会话）；被卡住也立刻回报，不要静默等待。' "$parent" "$parent")
+  else
+    note=$(printf '【回报】完成后用 hc ls --table 找到挂着你的父会话，再用 hc send <父会话地址> 回报；被卡住也立刻回报，不要静默等待。')
+  fi
+  task=$(printf '%s\n\n%s' "$raw" "$note")
 
   local out rc addr
   out=$(hc run --bg --name "$name" --cwd "$dir" --label musey=1 --label "project=$proj" --label "tpl=$tpl" "$tpl" "$task" 2>&1)
@@ -322,12 +358,17 @@ cmd_run() {
   fi
 
   if [ "$JUST_JSON" = "1" ]; then
-    printf '{"address":"%s","name":"%s","template":"%s","cwd":"%s","task":"%s"}\n' "$addr" "$name" "$tpl" "$dir" "$task"
+    printf '{"address":"%s","name":"%s","role":"%s","cwd":"%s","parent":"%s","task":"%s"}\n' "$addr" "$name" "$tpl" "$dir" "$parent" "$raw"
   else
     echo "started ${addr:-?}"
-    echo "name:     $name"
-    echo "template: $tpl"
+    echo "role:     $tpl"
+    echo "session:  $name"
     echo "cwd:      $dir"
+    if [ -n "$parent" ]; then
+      echo "parent:   $parent"
+    else
+      echo "parent:   - (no HC_TERMINAL_ID here, so the task tells the child to find its parent with hc ls --table)"
+    fi
     echo "follow:   musey watch $name"
   fi
 }
@@ -475,9 +516,10 @@ Usage: musey [--cwd DIR] [--json] [--yes] <command> [args]
 
 Commands:
   doctor                 check toolchain, templates, skills and leftovers
-  templates              list role templates, grouped
+  roles [keyword]        list the roles hc can start: name, description, command
+  templates              same as 'roles' (kept as an alias)
   new <name>             worktree at ~/Desktop/<repo>-wt-<name>, branch feat/<name>
-  run <template> <task>  start a role agent (unique name, prints its address)
+  run <role> <task>      dispatch a role agent (unique session name, prints its address)
   ls                     list this project's agents
   watch <name>           follow an agent's output (ctrl-c to detach)
   wait <name>            wait for an agent to finish, then print last 40 lines
@@ -489,6 +531,7 @@ Commands:
 
 Global options:
   --cwd DIR    work on that directory instead of the current one
+  --name NAME  session name for 'musey run' (default: musey-<role>-<n>)
   --json       machine-readable output
   --yes        skip confirmations
   --           end of options (use for messages starting with -)
@@ -506,7 +549,8 @@ usage_error() {
 case "$CMD" in
   ""|help|--help|-h) cmd_help ;;
   doctor) cmd_doctor "${ARGS[@]+"${ARGS[@]}"}" ;;
-  templates) cmd_templates "${ARGS[@]+"${ARGS[@]}"}" ;;
+  templates) cmd_roles "${ARGS[@]+"${ARGS[@]}"}" ;;
+  roles) cmd_roles "${ARGS[@]+"${ARGS[@]}"}" ;;
   new) cmd_new "${ARGS[@]+"${ARGS[@]}"}" ;;
   run) cmd_run "${ARGS[@]+"${ARGS[@]}"}" ;;
   ls) cmd_ls "${ARGS[@]+"${ARGS[@]}"}" ;;

@@ -1,2 +1,0 @@
-museycli|/tmp/tasks/04-musey-cli.md
-reviewtodo|/tmp/tasks/06-review-todo.md
