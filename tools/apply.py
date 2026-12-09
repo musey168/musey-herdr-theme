@@ -44,6 +44,21 @@ def load(part):
     return zh, files
 
 
+def edited_copy(rel):
+    """<mod>/x.js 的各个 <mod>-edited*/x.js 副本（用户在 app 里改过、实际加载的那份）。"""
+    head, _, tail = rel.partition("/")
+    if not tail:
+        return []
+    out = []
+    for d in sorted(os.listdir(MODS)):
+        if not d.startswith(head + "-edited"):
+            continue
+        path = os.path.join(MODS, d, tail)
+        if os.path.exists(path):
+            out.append(path)
+    return out
+
+
 def apply_file(path, zh):
     src = open(path, encoding="utf-8").read()
     hits = 0
@@ -100,15 +115,20 @@ def main():
             print(f"跳过 {part}: 没有翻译文件")
             continue
         for rel in files:
-            path = os.path.join(MODS, rel)
-            if not os.path.exists(path):
+            # Herdr 加载的是 <mod>-edited/（用户在 app 里改过的那份），<mod>/ 会被它重新解压回原样，
+            # 两份都写才不会被覆盖掉。
+            paths = [os.path.join(MODS, rel)] + edited_copy(rel)
+            if not any(os.path.exists(p) for p in paths):
                 print(f"  缺失 {rel}")
                 continue
-            hits = apply_file(path, zh)
-            total += hits
-            if hits:
-                print(f"  {rel}: {hits} 处")
-        for path in [os.path.join(MODS, rel) for rel in files]:
+            for path in paths:
+                if not os.path.exists(path):
+                    continue
+                hits = apply_file(path, zh)
+                total += hits
+                if hits:
+                    print(f"  {os.path.relpath(path, MODS)}: {hits} 处")
+        for path in [p for rel in files for p in [os.path.join(MODS, rel)] + edited_copy(rel)]:
             if path.endswith(".js") and os.path.exists(path):
                 r = subprocess.run(["node", "--check", path], capture_output=True)
                 if r.returncode != 0:
