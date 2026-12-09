@@ -26,6 +26,12 @@ fi
 [ -x tools/install-community-templates.sh ] && ok "社区模板安装器就位" || bad "缺 tools/install-community-templates.sh"
 
 INST=$(ls "$HOME"/.config/herdr-core/templates/*.md 2>/dev/null | wc -l | tr -d ' ')
+# CI 机器上没装过社区模板（那是本机状态，不是仓库状态）：先跑一遍安装器再验。
+if [ "$INST" -eq 0 ] && [ "${ACCEPTANCE_CI:-0}" = "1" ]; then
+  bash tools/install-community-templates.sh >/dev/null 2>&1
+  INST=$(ls "$HOME"/.config/herdr-core/templates/*.md 2>/dev/null | wc -l | tr -d ' ')
+  [ "$INST" -gt 0 ] && ok "CI 环境：跑社区模板安装器后本机模板目录有 ${INST} 个模板" || bad "CI 环境：社区模板安装器跑完仍然没有模板"
+fi
 [ "$INST" -gt 0 ] && ok "本机模板目录有 ${INST} 个模板" || bad "本机模板目录为空"
 
 if [ "$INST" -gt 0 ] && grep -lq '^source: ' "$HOME"/.config/herdr-core/templates/*.md 2>/dev/null; then
