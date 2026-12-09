@@ -1,0 +1,6 @@
+i18n/raw.json
+i18n/clean.json
+i18n/all.txt
+i18n/zh/*.src.json
+__pycache__/
+*.pyc
