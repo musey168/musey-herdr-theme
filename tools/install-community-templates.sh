@@ -25,6 +25,22 @@ eval-bench|https://raw.githubusercontent.com/jeff-arn/herdr-templates/main/templ
 EOF
 )
 
+# 社区模板的原文描述是英文；面板列表直接显示 description，所以这里给每个模板配一句中文描述，
+# 原文挪到 description_en 保留。试用阶段正文一律不改，保持上游原样便于如实评估。
+zh_desc() {
+  case "$1" in
+    aw-planner)      echo "看一张票据或一段任务，产出一份可验证的计划，不改代码。" ;;
+    aw-implementer) echo "按已确认的计划实现功能与修 bug，逐条给出验收证据。" ;;
+    aw-reviewer)     echo "对着验收标准和仓库规范，独立审最终 diff。" ;;
+    coordinator)     echo "把一个目标切给多个子会话，父会话只做验收与汇总。" ;;
+    deep-research)   echo "一个研究问题走「画图 → 查证 → 判断 → 综合」四步。" ;;
+    design-impl)     echo "按已批准的设计文档，实现其中一个切片。" ;;
+    evidence-slice)  echo "对着一个行为回源码核验，只读不改。" ;;
+    eval-bench)      echo "逐条评估一个枚举集合，产出通过/失败矩阵。" ;;
+    *)               echo "" ;;
+  esac
+}
+
 fetch() {
   if command -v curl >/dev/null 2>&1; then curl -fsSL "$1"
   else wget -qO- "$1"
@@ -39,7 +55,7 @@ while IFS='|' read -r name url source license; do
     rm -f "${out}.tmp"
     continue
   fi
-  python3 - "${out}.tmp" "${out}" "${source}" "${license}" <<'PY'
+  python3 - "${out}.tmp" "${out}" "${source}" "${license}" "$(zh_desc "${name}")" <<'PY'
 import re, sys
 src, dst, source, license_ = sys.argv[1:5]
 text = open(src, encoding="utf-8").read()
@@ -53,6 +69,14 @@ def set_field(key, value):
 set_field("command", "codex --no-daemon")
 set_field("source", source)
 set_field("license", license_)
+zh = sys.argv[5] if len(sys.argv) > 5 else ""
+if zh:
+    import re as _re
+    m = _re.search(r"^description:.*$", text, _re.M)
+    if m:
+        text = text[:m.start()] + "description_en: " + m.group(0)[len("description:"):].strip() + "\ndescription: " + zh + text[m.end():]
+    else:
+        text = _re.sub(r"^(name:.*)$", rf"\1\ndescription: {zh}", text, count=1, flags=_re.M)
 open(dst, "w", encoding="utf-8").write(text)
 PY
   rm -f "${out}.tmp"

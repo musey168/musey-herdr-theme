@@ -30,10 +30,16 @@ echo "== 3/6 角色模板 =="
 mkdir -p "$HOME/.config/herdr-core/templates"
 if compgen -G "$HERE/templates/*.md" >/dev/null 2>&1; then
   cp "$HERE"/templates/*.md "$HOME/.config/herdr-core/templates/"
-mkdir -p "$HOME/.config/herdr-core/prompts" && cp "$HERE"/prompts/*.md "$HOME/.config/herdr-core/prompts/" && echo "  已装 $(ls "$HOME"/.config/herdr-core/prompts/*.md | wc -l | tr -d ' ') 个提示词模板"
   echo "  已装 $(ls "$HERE"/templates/*.md | wc -l | tr -d ' ') 个自研模板"
 else
   echo "  自研模板目录为空（当前用社区模板试用，见 tools/install-community-templates.sh）"
+fi
+
+# 提示词模板：点一下插进对话框那一类
+mkdir -p "$HOME/.config/herdr-core/prompts"
+if compgen -G "$HERE/prompts/*.md" >/dev/null 2>&1; then
+  cp "$HERE"/prompts/*.md "$HOME/.config/herdr-core/prompts/"
+  echo "  已装 $(ls "$HERE"/prompts/*.md | wc -l | tr -d ' ') 个提示词模板"
 fi
 # 清理我们自己的旧模板残留；带 source 字段的是社区模板，不动
 for f in "$HOME"/.config/herdr-core/templates/*.md; do
