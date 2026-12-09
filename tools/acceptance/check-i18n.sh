@@ -39,7 +39,7 @@ for e in errs:
     print("  !", e)
 sys.exit(1 if errs else 0)
 PY
-  then ok "四个分区的汉化数据齐全"
+  then ok "汉化数据齐全"
   else bad "汉化数据校验不通过"
   fi
   finish "i18n"
@@ -54,7 +54,7 @@ for p in herdr; do
   echo "$OUT" | grep -q '语法错误' && bad "$p 回写后有语法错误"
   echo "$OUT" | grep -q '缺失' && bad "$p 有文件缺失：$(echo "$OUT" | grep 缺失 | head -2)"
 done
-ok "四个分区回写无语法错误"
+ok "回写无语法错误"
 python3 - <<'PY'
 import json,subprocess
 total=0

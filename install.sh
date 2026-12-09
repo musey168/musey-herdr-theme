@@ -57,4 +57,8 @@ mkdir -p "$APP"
 cp "$HERE/AGENTS.local.md" "$APP/AGENTS.local.md"
 echo "  已装 AGENTS.local.md"
 
+mkdir -p "$HOME/.local/bin"
+ln -sf "$HERE/bin/musey" "$HOME/.local/bin/musey"
+echo "  已装命令: musey（$HOME/.local/bin/musey）"
+
 echo "完成。mod 热重载，一般不用重启 app。"

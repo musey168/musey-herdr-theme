@@ -157,7 +157,7 @@ cmd_doctor() {
     ntpl=$(find "$TPL_DIR" -maxdepth 1 -name '*.md' -type f 2>/dev/null | wc -l | tr -d ' ')
   fi
   if [ -d "$SKILL_DIR" ]; then
-    nskill=$(find "$SKILL_DIR" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | wc -l | tr -d ' ')
+    nskill=$(find "$SKILL_DIR" -maxdepth 2 -name SKILL.md -type f 2>/dev/null | wc -l | tr -d ' ')
   fi
   if [ "$ntpl" -gt 0 ]; then
     add templates ok "$ntpl role templates in $TPL_DIR"

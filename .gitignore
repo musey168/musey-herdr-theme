@@ -4,3 +4,4 @@ i18n/all.txt
 i18n/zh/*.src.json
 __pycache__/
 *.pyc
+.dispatch/
