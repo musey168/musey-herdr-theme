@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Regenerate herdr-core templates from the mattpocock-skills plugin cache.
+"""Regenerate herdr-core templates from the vendored mattpocock skills.
 
-Source of truth: the plugin's SKILL.md files (frontmatter -> name/description,
+Source of truth: vendor/skills/*/SKILL.md (frontmatter -> name/description,
 body -> the role's instructions). Output: ~/.config/herdr-core/templates/<name>.md
-Run again after the mattpocock plugin updates.
+Run again after re-vendoring from the upstream plugin.
 """
 import json, os, re, pathlib
 
-CACHE = pathlib.Path.home() / ".codex/plugins/cache/mattpocock/mattpocock-skills"
+SKILLS = pathlib.Path(__file__).resolve().parent.parent / "vendor" / "skills"
 OUT = pathlib.Path.home() / ".config/herdr-core/templates"
 OVERLAY = pathlib.Path(__file__).resolve().parent.parent / "i18n" / "templates_zh.json"
 ZH = json.load(open(OVERLAY, encoding="utf-8")) if OVERLAY.exists() else {}
@@ -50,10 +50,9 @@ def parse(text: str):
 
 
 def main() -> None:
-    version = sorted(CACHE.iterdir())[-1]
     OUT.mkdir(parents=True, exist_ok=True)
     made = []
-    for skill in sorted((version / "skills").rglob("SKILL.md")):
+    for skill in sorted(SKILLS.glob("*/SKILL.md")):
         parsed, body = parse(skill.read_text())
         if not parsed:
             continue
