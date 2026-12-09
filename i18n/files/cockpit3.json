@@ -1,0 +1,19 @@
+[
+ "cockpit/agentsui.js",
+ "cockpit/chat.js",
+ "cockpit/commands.js",
+ "cockpit/doctor.js",
+ "cockpit/fleet.js",
+ "cockpit/gitlog.js",
+ "cockpit/inbox.js",
+ "cockpit/meetings.js",
+ "cockpit/next-steps.js",
+ "cockpit/palette.js",
+ "cockpit/picks.js",
+ "cockpit/queue.js",
+ "cockpit/review.js",
+ "cockpit/search.js",
+ "cockpit/side-peek.js",
+ "cockpit/status.js",
+ "cockpit/update.js"
+]
