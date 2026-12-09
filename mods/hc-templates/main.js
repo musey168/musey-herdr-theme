@@ -9,7 +9,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, EditorState, Editor } from "gpui-base";
 import { run, theme, settings, layout, spaces, focused, shared, setShared, openOverlay, closeOverlay, props as blockProps, checking, watchFolder, notify, home } from "herdr";
-import { field, serializeTemplate, modelOf, programOf, nameProblem, commandProblem, copyName, starterText, tilde, oneLine, splitDescription, promptText } from "./model.js";
+import { field, serializeTemplate, modelOf, programOf, nameProblem, commandProblem, copyName, starterText, promptStarter, groupEntries, UNCATEGORIZED, tilde, oneLine, splitDescription, promptText } from "./model.js";
 import { load, loadPrompts, save, create, rename, remove, start, templatesDir, promptsDir } from "./store.js";
 
 const MOD = "hc-templates";
@@ -27,6 +27,16 @@ const icon = (name, size, color) => svg(`mods/${MOD}/icons/${name}.svg`).size(si
 const message = (e) => String(e?.message ?? e).replace(/^Error:\s*/, "");
 // Work started from render runs after the render ends: cx.notify() throws while a view renders.
 const later = (cx, fn) => cx.spawn(async (cx) => { await cx.sleep(0); return fn(cx); });
+
+// The groups the user folded away, one set per module, kept in localStorage.
+const collapsedKey = (mod) => `hc-templates.groups.${mod}`;
+function readCollapsed(mod) {
+  try { return new Set(JSON.parse(localStorage.getItem(collapsedKey(mod)) ?? "[]")); }
+  catch { return new Set(); }
+}
+function writeCollapsed(mod, set) {
+  try { localStorage.setItem(collapsedKey(mod), JSON.stringify([...set])); } catch { /* no storage */ }
+}
 
 function S() {
   const b = Number(settings().ui_font_size) || 13;
@@ -54,7 +64,7 @@ async function launch(cx, name, space, cwd, task) {
   for (let i = 0; i < 40 && !spaces().some((sp) => sp.tabs?.some((tb) => tb.id === r.tab)); i++) await cx.sleep(100);
   run("tab.rename", { id: r.tab, name });
   run("tab.select", { id: r.tab });
-  if (r.sent === false) notify({ title: `${name} started without its task`, body: `${r.reason ?? "It wasn't ready."} Read it with hc read ${r.address}.`, level: "warning" });
+  if (r.sent === false) notify({ title: `${name} 启动时没有任务`, body: `${r.reason ?? "还没准备好。"} Read it with hc read ${r.address}.`, level: "warning" });
   return r;
 }
 
@@ -154,6 +164,7 @@ export default class Templates extends View {
     this.searchRoles = InputState.new({ placeholder: "搜索模板" });
     this.searchPrompts = InputState.new({ placeholder: "搜索提示词" });
     for (const s of [this.searchRoles, this.searchPrompts]) s.on("change", (_e, cx) => cx.notify());
+    this.collapsed = { roles: readCollapsed("roles"), prompts: readCollapsed("prompts") };
     this.seen = shared(CHANGED)?.at ?? 0;
     this.wasHidden = true;
     if (checking()) return;
@@ -217,8 +228,18 @@ export default class Templates extends View {
 
   dropForm() {
     if (!this.form) return;
-    for (const k of ["name", "description", "command", "body"]) this.form[k]?.release();
+    for (const k of ["name", "description", "group", "command", "body"]) this.form[k]?.release();
     this.form = null;
+  }
+
+  // The group names this module already uses, for the 分类 field's placeholder.
+  groupNames() {
+    const names = new Set();
+    for (const e of this.entries()) {
+      const g = field(e.parsed, "group").trim();
+      if (g) names.add(g);
+    }
+    return [...names].sort((a, b) => a.localeCompare(b));
   }
 
   // Puts the template's values in fresh inputs (from init, a task or a click, never render).
@@ -226,27 +247,32 @@ export default class Templates extends View {
     this.dropForm();
     this.stale = false;
     const t = theme(), p = entry.parsed, prompts = this.module === "prompts";
+    const known = this.groupNames();
     this.form = {
       entry,
       name: InputState.new({ value: entry.name, placeholder: "name" }),
       description: InputState.new({ value: field(p, "description"), placeholder: prompts ? "这段提示词做什么，什么时候用" : "它做什么，以及你要给它什么" }),
+      group: InputState.new({ value: field(p, "group"), placeholder: known.length
+        ? `分类，留空则归入${UNCATEGORIZED}（已有：${known.join("、")}）`
+        : `分类，留空则归入${UNCATEGORIZED}` }),
       command: InputState.new({ value: field(p, "command"), placeholder: prompts ? "留空则插入下面的正文全文" : "claude --model sonnet" }),
       body: EditorState.new({ language: "markdown", value: p.body, soft_wrap: true, line_numbers: false, folding: false,
         font_family: mono(), font_size: 12,
         syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6, punctuation: t.muted } }),
     };
-    for (const k of ["name", "description", "command", "body"]) this.form[k].on("change", (_e, cx) => cx.notify());
+    for (const k of ["name", "description", "group", "command", "body"]) this.form[k].on("change", (_e, cx) => cx.notify());
   }
 
   values() {
     const f = this.form;
-    return { name: f.name.value().trim(), description: oneLine(f.description.value()), command: oneLine(f.command.value()), body: f.body.value() };
+    return { name: f.name.value().trim(), description: oneLine(f.description.value()), group: oneLine(f.group.value()), command: oneLine(f.command.value()), body: f.body.value() };
   }
 
   dirty() {
     if (!this.form) return false;
     const v = this.values(), e = this.form.entry, p = e.parsed;
-    return v.name !== e.name || v.description !== field(p, "description") || v.command !== field(p, "command") || v.body !== p.body;
+    return v.name !== e.name || v.description !== field(p, "description") || v.group !== field(p, "group")
+      || v.command !== field(p, "command") || v.body !== p.body;
   }
 
   // A line in the footer that leaves by itself; problems stay twice as long.
@@ -276,14 +302,16 @@ export default class Templates extends View {
     this.busy = true; cx.notify();
     try {
       const text = serializeTemplate(e.parsed, v, v.body);
-      if (v.name !== e.name) await rename(this.module === "roles" ? this.state : { skillshare: false }, e, v.name, text);
+      const roles = this.module === "roles";
+      if (v.name !== e.name) await rename(roles ? this.state : { skillshare: false }, e, v.name, text, roles ? templatesDir() : promptsDir());
       else await save(e, text);
-      this.say(cx, v.name !== e.name ? `Renamed to ${v.name}` : "Saved");
+      this.say(cx, v.name !== e.name ? `已重命名为 ${v.name}` : "已保存");
       await this.reload(cx, v.name);
     } catch (err) {
       const m = message(err);
-      this.say(cx, /stale|match|changed/i.test(m) ? "It changed on disk. Load the new version first." : m, "error");
-      if (/stale|match|changed/i.test(m)) this.stale = true;
+      const changed = /stale|match|changed|磁盘/i.test(m);
+      this.say(cx, changed ? "已变更，先刷新后再保存。" : m, "error");
+      if (changed) this.stale = true;
     } finally {
       this.busy = false; cx.notify();
     }
@@ -361,12 +389,12 @@ export default class Templates extends View {
               program ? pill(program, t) : null, model ? pill(model, t, t.accent) : null,
               e.link ? icon("link", 11, t.dim) : null].filter(Boolean)))
           .child(this.description(field(e.parsed, "description"), t)))
-        .child(iconButton(`run-${e.name}`, "play", localSpace() ? `Run ${e.name} in a new tab` : "在这台电脑上显示一个空间来运行", t,
+        .child(iconButton(`run-${e.name}`, "play", localSpace() ? `在新标签页运行 ${e.name}` : "在这台电脑上显示一个空间来运行", t,
           () => openDialog({ role: "run", name: e.name }, 520, 420), { disabled: !localSpace() || e.broken, color: t.ansi2, icon: 12 }));
     });
   }
 
-  // A prompt row inserts its text into the focused terminal; the title opens the full text.
+  // A prompt row inserts its text into the focused terminal; the title opens the detail page.
   promptRows(t, shown) {
     return shown.map((e) => h_flex().id(`prow-${e.name}`).px(10).py(8).mx(6).gap(10).items_start().rounded(8).cursor_pointer()
       .hover((st) => st.bg(t.hover))
@@ -378,7 +406,7 @@ export default class Templates extends View {
           .child(div().min_w(0).truncate().font_semibold().cursor_pointer()
             .on_mouse_down("left", stop)
             .on_click((_ev, cx) => { cx.stop_propagation(); this.open(e.name); cx.notify(); })
-            .tooltip("查看全文")
+            .tooltip("查看并编辑")
             .child(e.name))
           .children([e.broken ? pill("失效链接", t, t.ansi1) : null].filter(Boolean)))
         .child(this.description(field(e.parsed, "description"), t)))
@@ -398,6 +426,36 @@ export default class Templates extends View {
     cx.notify();
   }
 
+  // The header of one group: its name, how many templates it holds, and the fold arrow.
+  groupHeader(t, name, count, open) {
+    return h_flex().id(`group-${name}`).px(10).py(6).mx(6).gap(8).items_center().rounded(8).cursor_pointer()
+      .hover((st) => st.bg(t.hover)).on_mouse_down("left", stop)
+      .on_click((_e, cx) => { this.toggleGroup(name); cx.notify(); })
+      .child(div().flex_none().text_size(S().small).text_color(t.dim).child(open ? "▾" : "▸"))
+      .child(div().min_w(0).truncate().font_semibold().text_size(S().small).child(name))
+      .child(div().flex_none().text_size(S().tiny).text_color(t.dim).child(String(count)));
+  }
+
+  toggleGroup(name) {
+    const set = this.collapsed[this.module];
+    if (set.has(name)) set.delete(name);
+    else set.add(name);
+    writeCollapsed(this.module, set);
+  }
+
+  // The list, grouped: a header per group, then the templates in it. A search hits across
+  // the groups, so every group with a hit is open until the search is cleared.
+  groupRows(t, shown, roles) {
+    const q = this.searchState().value().trim();
+    const rows = [];
+    for (const [name, items] of groupEntries(shown)) {
+      const open = q ? true : !this.collapsed[this.module].has(name);
+      rows.push(this.groupHeader(t, name, items.length, open));
+      if (open) rows.push(...(roles ? this.roleRows(t, items) : this.promptRows(t, items)));
+    }
+    return rows;
+  }
+
   renderList(t, node) {
     const roles = this.module === "roles";
     const s = roles ? this.state : this.prompts, entries = this.entries();
@@ -407,9 +465,9 @@ export default class Templates extends View {
     const where = roles
       ? (s?.sourceDir ? `${tilde(templatesDir(), home())} → ${tilde(s.sourceDir, home())}` : tilde(templatesDir(), home()))
       : tilde(promptsDir(), home());
-    const rows = roles ? this.roleRows(t, shown) : this.promptRows(t, shown);
+    const rows = this.groupRows(t, shown, roles);
     const actions = [iconButton("reload", "reload", "重新加载", t, (_e, cx) => cx.spawn(async (cx) => this.reload(cx)))];
-    if (roles) actions.push(button("new", "新建", t, () => openDialog({ role: "create", mode: "new" }, 460, 300), { icon: "plus" }));
+    actions.push(button("new", "新建", t, () => openDialog({ role: "create", mode: "new", module: roles ? "roles" : "prompts" }, 460, 300), { icon: "plus" }));
     return v_flex().size_full().min_h(0)
       .child(this.header(t, node, { mark: true, title: "模板", search: searchBox("search", this.searchState(), t) }, actions))
       .child(this.moduleBar(t))
@@ -421,14 +479,15 @@ export default class Templates extends View {
           ? roles
             ? v_flex().p(14).gap(10).child(div().text_color(t.muted).child("还没有模板。模板就是 hc 启动智能体时用的角色：hc run <名字> \"任务\"。"))
               .child(h_flex().child(button("new-empty", "新建模板", t, () => openDialog({ role: "create", mode: "new" }, 460, 300), { kind: "solid", icon: "plus" })))
-            : v_flex().p(14).gap(6).child(div().text_color(t.muted).child("还没有提示词。提示词是插进对话框的一段话，放在 ~/.config/herdr-core/prompts/*.md。"))
+            : v_flex().p(14).gap(10).child(div().text_color(t.muted).child("还没有提示词。提示词是插进对话框的一段话，放在 ~/.config/herdr-core/prompts/*.md。"))
+              .child(h_flex().child(button("new-empty", "新建提示词", t, () => openDialog({ role: "create", mode: "new", module: "prompts" }, 460, 300), { kind: "solid", icon: "plus" })))
         : shown.length === 0
           ? div().p(14).text_color(t.dim).child(roles ? "没有匹配的模板" : "没有匹配的提示词")
           : v_flex().id("rows").flex_1().min_h(0).py(4).gap(2).overflow_y_scrollbar().children(rows))
       .child(h_flex().h(34).flex_none().px(14).items_center().border_t(1).border_color(t.border)
         .child(this.noticeLine(t) ?? div().flex_1().text_size(S().small).text_color(t.dim).child(roles
           ? (s?.skillshare && s?.sourceDir ? "已与 skillshare 关联：改动会写回你的源目录" : "点击模板可查看或编辑")
-          : "点击提示词插入终端 · 拖进终端插入路径")));
+          : "点条目插入终端 · 点标题查看并编辑 · 拖进终端插入路径")));
   }
 
   renderDetail(t, entry, node) {
@@ -438,6 +497,7 @@ export default class Templates extends View {
     const nameErr = v.name !== entry.name ? nameProblem(v.name, this.entries().map((x) => x.name), entry.name) : null;
     const local = Boolean(localSpace());
     const actions = prompts ? [
+      iconButton("d-copy", "copy", "复制一份", t, () => openDialog({ role: "create", mode: "copy", from: entry.name, module: "prompts" }, 460, 240)),
       iconButton("d-edit", "edit", local && focused()?.pane ? "在终端旁边的 $EDITOR 里打开文件" : "在这台电脑上显示一个空间来打开", t,
         () => this.editorPane(entry), { disabled: !local || !focused()?.pane }),
       iconButton("d-remove", "trash", "删除", t, () => openDialog({ role: "remove", name: entry.name, module: "prompts" }, 460, 240), { color: t.ansi1 }),
@@ -454,12 +514,13 @@ export default class Templates extends View {
         pills: [model ? pill(model, t, t.accent) : null, entry.link ? icon("link", 12, t.dim) : null].filter(Boolean) }, actions))
       .child(div().flex_none().px(14).py(6).truncate().text_size(S().tiny).text_color(t.dim).child(tilde(entry.real ?? entry.path, home())))
       .children([this.stale ? h_flex().mx(14).mb(6).px(10).py(6).gap(8).items_center().rounded(7).bg(t.selected)
-        .child(div().flex_1().text_size(S().small).child("这个模板在磁盘上被改过了。"))
+        .child(div().flex_1().text_size(S().small).child(prompts ? "这个提示词在磁盘上被改过了。" : "这个模板在磁盘上被改过了。"))
         .child(button("stale-reload", "加载", t, (_e, cx) => { const e = this.entry(); if (e) this.fill(e); cx.notify(); })) : null].filter(Boolean))
       .child(v_flex().flex_1().min_h(0).px(14).pb(10).gap(6)
         .child(label("名称", t)).child(inputBox("f-name", f.name, t, { error: Boolean(nameErr) }))
         .children([nameErr ? div().text_size(S().tiny).text_color(t.ansi1).child(nameErr) : null].filter(Boolean))
         .child(label("描述", t)).child(inputBox("f-desc", f.description, t, { size: S().small }))
+        .child(label("分类", t)).child(inputBox("f-group", f.group, t, { size: S().small }))
         .child(label(prompts ? "插入正文" : "命令", t)).child(inputBox("f-cmd", f.command, t, { mono: !prompts, size: S().small }))
         .child(h_flex().pt(4).items_center().child(label(prompts ? "提示词正文" : "角色指令", t)).child(div().flex_1())
           .child(div().text_size(S().tiny).text_color(t.dim).child(prompts ? "插进对话框的正文" : "在任务之前发送")))
@@ -477,14 +538,15 @@ export default class Templates extends View {
     const p = blockProps();
     this.busy = false; this.err = null;
     if (p.role === "create") {
-      this.nameIn = InputState.new({ placeholder: "名称，例如 doc-writer", value: p.mode === "copy" ? `${p.from}-copy` : "" });
+      const prompts = p.module === "prompts";
+      this.nameIn = InputState.new({ placeholder: prompts ? "名称，例如 commit-message" : "名称，例如 doc-writer", value: p.mode === "copy" ? `${p.from}-copy` : "" });
       this.descIn = InputState.new({ placeholder: "它做什么，以及你要给它什么" });
       for (const input of [this.nameIn, this.descIn]) input.on("submit", (_e, cx) => { if (!this.busy) cx.spawn(async (cx) => this.doCreate(cx)); });
       if (!checking()) later(cx, () => this.nameIn.focus());
       // A copy's free name needs the folder; it replaces the first guess once read.
       if (p.mode === "copy" && !checking()) cx.spawn(async (cx) => {
-        const s = await load().catch(() => null);
-        if (s) { this.nameIn.set_value(copyName(p.from, s.entries.map((e) => e.name))); cx.notify(); }
+        const list = prompts ? await loadPrompts().catch(() => null) : await load().catch(() => null);
+        if (list) { this.nameIn.set_value(copyName(p.from, list.entries.map((e) => e.name))); cx.notify(); }
       });
     }
     if (p.role === "run") {
@@ -498,18 +560,20 @@ export default class Templates extends View {
 
   async doCreate(cx) {
     const p = blockProps(), name = this.nameIn.value().trim();
+    const prompts = p.module === "prompts";
     this.busy = true; this.err = null; cx.notify();
     try {
-      const s = await load(), taken = s.entries.map((e) => e.name);
+      const s = prompts ? await loadPrompts() : await load(), taken = s.entries.map((e) => e.name);
       const problem = nameProblem(name, taken);
       if (problem) throw new Error(problem);
       let text;
       if (p.mode === "copy") {
         const from = s.entries.find((e) => e.name === p.from);
-        if (!from) throw new Error(`${p.from} is gone`);
-        text = serializeTemplate(from.parsed, { name, description: field(from.parsed, "description"), command: field(from.parsed, "command") }, from.parsed.body);
-      } else text = starterText(name, oneLine(this.descIn.value()));
-      await create(s, name, text);
+        if (!from) throw new Error(`${p.from} 已经不在了`);
+        text = serializeTemplate(from.parsed, { name, description: field(from.parsed, "description"), group: field(from.parsed, "group"), command: field(from.parsed, "command") }, from.parsed.body);
+      } else if (prompts) text = promptStarter();
+      else text = starterText(name, oneLine(this.descIn.value()));
+      await create(prompts ? { skillshare: false } : s, name, text, prompts ? promptsDir() : null);
       setShared(CHANGED, { at: Date.now(), select: name });
       this.close();
     } catch (e) { this.err = message(e); this.busy = false; cx.notify(); }
@@ -529,7 +593,7 @@ export default class Templates extends View {
 
   async doRun(cx) {
     const p = blockProps(), space = localSpace();
-    if (!space) { this.err = "Show a space on this computer first"; return cx.notify(); }
+    if (!space) { this.err = "先在这台电脑上显示一个空间"; return cx.notify(); }
     this.busy = true; this.err = null; cx.notify();
     try {
       await launch(cx, p.name, space.id, this.folderIn.value().trim() || null, this.taskIn.value().trim());
@@ -553,25 +617,27 @@ export default class Templates extends View {
     const cancel = button("cancel", "取消", t, () => this.close(), { disabled: this.busy });
     if (p.role === "create") {
       const copy = p.mode === "copy";
+      const prompts = p.module === "prompts";
       const go = (_e, cx) => cx.spawn(async (cx) => this.doCreate(cx));
-      return this.dialog(t, copy ? `Duplicate ${p.from}` : "新建模板",
-        copy ? "Same command and instructions under a new name." : "Starts with a skeleton you fill in. The name is what you pass to hc run.",
+      return this.dialog(t, copy ? `复制 ${p.from}` : prompts ? "新建提示词" : "新建模板",
+        copy ? (prompts ? "内容一样，只是换了个名字。" : "同样的命令和说明，只是换了个名字。")
+          : prompts ? "起手模板：先写清这段提示词干什么用、什么时候用。" : "从一个你填内容的骨架开始。名字就是传给 hc run 的那个。",
         [label("名称", t), inputBox("c-name", this.nameIn, t),
-          copy ? null : label("描述", t), copy ? null : inputBox("c-desc", this.descIn, t, { size: S().small })],
+          copy || prompts ? null : label("描述", t), copy || prompts ? null : inputBox("c-desc", this.descIn, t, { size: S().small })],
         [cancel, button("create", this.busy ? "创建中…" : copy ? "复制一份" : "新建", t, go, { kind: "solid", disabled: this.busy })]);
     }
     if (p.role === "remove") {
       const go = (_e, cx) => cx.spawn(async (cx) => this.doRemove(cx));
       const prompts = p.module === "prompts";
-      return this.dialog(t, `Remove ${p.name}?`, null,
+      return this.dialog(t, `删除 ${p.name}？`, null,
         [div().text_size(S().small).text_color(t.muted).child(prompts
-          ? `This deletes ${p.name}.md from the prompts folder. It can't be undone here.`
-          : `This deletes ${p.name}.md. When it is a link, the file it points to is deleted too, so it won't come back on the next sync. It can't be undone here.`)],
+          ? `这会删除提示词文件夹里的 ${p.name}.md。这里无法撤销。`
+          : `这会删除 ${p.name}.md。如果它是链接，被指向的文件也会一起删掉，下次同步不会再出现。这里无法撤销。`)],
         [cancel, button("remove", this.busy ? "正在删除…" : "删除", t, go, { kind: "danger", disabled: this.busy })]);
     }
     if (p.role === "run") {
       const go = (_e, cx) => cx.spawn(async (cx) => this.doRun(cx));
-      return this.dialog(t, `Run ${p.name}`, "Starts it as an agent in a new tab of the shown space. hc sends the template's instructions, then your task.",
+      return this.dialog(t, `运行 ${p.name}`, "把它作为 agent 在当前空间的新标签页里启动。hc 会先发模板的说明，再发你的任务。",
         [label("目录", t), inputBox("r-folder", this.folderIn, t, { mono: true, size: S().small }),
           label("任务", t),
           div().id("r-task").flex_1().min_h(80).p(8).rounded(7).border_1().border_color(t.border).bg(t.background).cursor_text().on_mouse_down("left", stop)

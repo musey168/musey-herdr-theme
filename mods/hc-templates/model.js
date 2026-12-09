@@ -5,7 +5,7 @@
 // hc keys a template by its file name, not the `name` field, and reads each value as the raw
 // text after `key:` (quotes are kept as typed), so values are written plain, on one line.
 
-export const KNOWN = ["name", "description", "command"];
+export const KNOWN = ["name", "description", "command", "group"];
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 // { fields: [[key, value]...] in file order (unknown keys kept), body, hasFrontmatter }.
@@ -38,6 +38,24 @@ export function splitDescription(desc) {
 
 // What a prompt puts into the chat box: its `command` field, or its whole body.
 export const promptText = (parsed) => (field(parsed, "command") || parsed.body || "").trim();
+
+// The group a template shows under. A template without one goes to 未分类.
+export const UNCATEGORIZED = "未分类";
+export const groupOf = (parsed) => field(parsed, "group").trim() || UNCATEGORIZED;
+
+// Entries by group: the groups by name (未分类 last), the entries in a group by name.
+export function groupEntries(entries) {
+  const groups = new Map();
+  for (const e of entries) {
+    const g = groupOf(e.parsed);
+    const list = groups.get(g);
+    if (list) list.push(e);
+    else groups.set(g, [e]);
+  }
+  const out = [...groups.entries()].map(([name, list]) => [name, list.sort((a, b) => a.name.localeCompare(b.name))]);
+  out.sort((a, b) => (a[0] === UNCATEGORIZED) - (b[0] === UNCATEGORIZED) || a[0].localeCompare(b[0]));
+  return out;
+}
 
 // The template's text with `values` ({ name, description, command }) set and every other line kept.
 export function serializeTemplate(parsed, values, body) {
@@ -72,13 +90,13 @@ export function nameProblem(name, taken = [], current = null) {
   if (!n) return "给它起个名字";
   if (n.toLowerCase().endsWith(".md")) return "不带 .md";
   if (!NAME.test(n)) return "用字母、数字、点、横杠或下划线，且必须以字母或数字开头";
-  if (n.length > 64) return "Keep it to 64 characters";
-  if (n !== current && taken.some((t) => t.toLowerCase() === n.toLowerCase())) return `${n} already exists`;
+  if (n.length > 64) return "请控制在 64 个字符以内";
+  if (n !== current && taken.some((t) => t.toLowerCase() === n.toLowerCase())) return `${n} 已经存在`;
   return null;
 }
 
 export function commandProblem(command) {
-  return oneLine(command) ? null : "Give it the command that starts the agent";
+  return oneLine(command) ? null : "填上启动 agent 的命令";
 }
 
 // A free name for a copy: reviewer-copy, reviewer-copy-2, ...
@@ -92,20 +110,36 @@ export function copyName(name, taken) {
 // A new template's text: a starting point shaped like the shipped roles.
 export function starterText(name, description = "", command = "claude --model sonnet --permission-mode auto") {
   return serializeTemplate({ fields: [] }, { name, description, command }, [
-    `You are a ${name}, started by a lead agent through herdr-core (\`hc\`).`,
+    `你是一个 ${name}，由一个 lead agent 通过 herdr-core（hc）启动。`,
     "",
-    "## How to work",
+    "## 怎么干活",
     "",
     "- ",
     "",
-    "## Reporting",
+    "## 怎么汇报",
     "",
-    "- Your lead is the `parent` field of `hc get $HC_TERMINAL_ID --json`, unless the task names another terminal.",
-    '- Send `hc send <lead> "<the outcome in 1-3 lines, report path>"` when you\'re done or stuck.',
+    "- 你的 lead 是 `hc get $HC_TERMINAL_ID --json` 里的 `parent` 字段，除非任务里点名了别的 terminal。",
+    '- 做完或卡住时，用 `hc send <lead> "<1-3 行的结果，报告路径>"` 汇报。',
     "",
-    "## Your task",
+    "## 你的任务",
     "",
   ].join("\n"));
+}
+
+// A new prompt's text: the frontmatter fields left for the user to fill, and a body that
+// says what to write there. The command field stays empty, so the body is what gets pasted.
+export function promptStarter() {
+  return [
+    "---",
+    "name:",
+    "description:",
+    "command:",
+    "---",
+    "这个提示词要达成什么：（写清插进去之后模型该做什么）",
+    "什么时候用：（什么场景下插它）",
+    "正文写在这里：插进对话框的就是下面这些内容。",
+    "",
+  ].join("\n");
 }
 
 // The directory most links point into: where new templates go when the folder is made of links.

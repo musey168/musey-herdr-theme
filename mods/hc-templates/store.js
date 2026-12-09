@@ -60,36 +60,39 @@ export async function loadPrompts() {
 
 // Saves new text over a template, only if the file still holds what was loaded.
 export async function save(entry, text) {
+  const now = await readTextFile(entry.real);
+  if (now !== entry.text) throw new Error("It changed on disk; reload it first");
   await writeTextFile(entry.real, text, entry.text);
 }
 
 // Puts `<templates>/<name>.md` in place for a file written at `real` outside the folder.
-async function link(state, real, name) {
-  const at = `${templatesDir()}/${name}.md`;
+async function link(state, real, name, dir = templatesDir()) {
+  const at = `${dir}/${name}.md`;
   if (state.skillshare) await sh("skillshare sync extras", [], 60000).catch(() => null);
   await sh('[ -e "$2" ] || [ -L "$2" ] || ln -s "$1" "$2"', [real, at]);
 }
 
-// Writes a new template and makes hc see it. Returns its name.
-export async function create(state, name, text) {
-  const dir = state.sourceDir ?? templatesDir();
-  const real = `${dir}/${name}.md`;
-  await sh('mkdir -p "$1" "$2"', [dir, templatesDir()]);
+// Writes a new template and makes hc see it. Returns its name. `dir` puts the file in that
+// folder (the prompts folder) instead of the templates folder, and skips the linking.
+export async function create(state, name, text, dir = null) {
+  const at = dir ?? state.sourceDir ?? templatesDir();
+  const real = `${at}/${name}.md`;
+  await sh('mkdir -p "$1" "$2"', [at, templatesDir()]);
   await writeTextFile(real, text, null);
-  if (state.sourceDir) await link(state, real, name);
+  if (!dir && state.sourceDir) await link(state, real, name);
   return name;
 }
 
 // Moves a template to a new name with new text: writes the new file, removes the old file and
 // link, then links the new one. The old file goes before linking, or skillshare's sync would
 // link it again.
-export async function rename(state, entry, name, text) {
+export async function rename(state, entry, name, text, linkDir = templatesDir()) {
   const now = await readTextFile(entry.real);
   if (now !== entry.text) throw new Error("It changed on disk; reload it first");
   const real = `${dirname(entry.real)}/${name}.md`;
   await writeTextFile(real, text, null);
   await remove(entry);
-  if (entry.link) await link({ ...state, sourceDir: dirname(entry.real) }, real, name);
+  if (entry.link) await link({ ...state, sourceDir: dirname(entry.real) }, real, name, linkDir);
   return name;
 }
 
