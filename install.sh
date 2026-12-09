@@ -5,7 +5,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$HOME/.config/herdr-app"
 THEME="musey-herdr-theme"
 
-echo "== 1/5 主题布局（$THEME）=="
+echo "== 1/6 主题布局（$THEME）=="
 mkdir -p "$APP/layouts"
 cp "$HERE/layouts/$THEME.json" "$APP/layouts/$THEME.json"
 if command -v herdr-app >/dev/null 2>&1; then
@@ -16,7 +16,7 @@ if command -v herdr-app >/dev/null 2>&1; then
 fi
 echo "  已装 $THEME"
 
-echo "== 2/5 自研 mods =="
+echo "== 2/6 自研 mods =="
 for d in "$HERE"/mods/*/; do
   [ -d "$d" ] || continue
   name="$(basename "$d")"
@@ -25,13 +25,22 @@ for d in "$HERE"/mods/*/; do
   echo "  已装 mod: $name"
 done
 
-echo "== 3/5 角色模板 =="
-python3 "$HERE/tools/sync_templates.py"
+echo "== 3/6 角色模板 =="
 mkdir -p "$HOME/.config/herdr-core/templates"
 cp "$HERE"/templates/*.md "$HOME/.config/herdr-core/templates/"
 echo "  已装 $(ls "$HERE"/templates/*.md | wc -l | tr -d ' ') 个模板"
 
-echo "== 4/5 界面汉化 =="
+echo "== 4/6 常驻技能 =="
+mkdir -p "$HOME/.codex/skills"
+for d in "$HERE"/skills/*/; do
+  [ -d "$d" ] || continue
+  name="$(basename "$d")"
+  mkdir -p "$HOME/.codex/skills/$name"
+  cp -R "$d". "$HOME/.codex/skills/$name/"
+  echo "  已装 skill: $name"
+done
+
+echo "== 5/6 界面汉化 =="
 python3 "$HERE/tools/apply.py" herdr
 python3 "$HERE/tools/apply.py" cockpit1
 python3 "$HERE/tools/apply.py" cockpit2
@@ -40,7 +49,7 @@ python3 "$HERE/tools/templates_zh.py"
 # 内置 sheet-tabs 升级后会被重解压，模板按钮要重新插进去
 python3 "$HERE/tools/patch_tabs.py"
 
-echo "== 5/5 个人约定 =="
+echo "== 6/6 个人约定 =="
 mkdir -p "$APP"
 cp "$HERE/AGENTS.local.md" "$APP/AGENTS.local.md"
 echo "  已装 AGENTS.local.md"
