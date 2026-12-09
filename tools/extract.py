@@ -14,6 +14,8 @@ STR = re.compile(
     r"|'((?:[^'\\\n]|\\.)*)'"
     r"|`([^`\\\n]{0,160})`"
 )
+# 组件式调用：SectionHeader("Agents")、Button("x", "保存") 这种
+UI_CALL = re.compile(r"\b[A-Z][A-Za-z0-9_]{2,}\(")
 # 出现在这些位置上的字符串，基本都是给人看的
 UI_CTX = re.compile(
     r"(\.child\(|\.text\(|\btext\(|\blabel\(|\bbutton\(|\biconButton\(|\bpill\(|"
@@ -48,8 +50,8 @@ def main():
                 continue
             if not re.search(r"[A-Za-z]", val):
                 continue
-            before = src[max(0, m.start() - 90) : m.start()]
-            if not UI_CTX.search(before):
+            before = src[max(0, m.start() - 200) : m.start()]
+            if not UI_CTX.search(before) and not UI_CALL.search(before):
                 continue
             if val not in found:
                 found.append(val)
