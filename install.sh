@@ -54,7 +54,7 @@ python3 "$HERE/tools/patch_tabs.py"
 
 echo "== 6/6 个人约定 =="
 mkdir -p "$APP"
-cp "$HERE/AGENTS.local.md" "$APP/AGENTS.local.md"
+cp "$HERE/docs/本机约定.md" "$APP/AGENTS.local.md"
 echo "  已装 AGENTS.local.md"
 
 mkdir -p "$HOME/.local/bin"

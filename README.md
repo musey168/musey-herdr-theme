@@ -208,11 +208,13 @@ musey-herdr-theme/
 │   ├── 终端手册.md              纯命令行用法
 │   ├── 需求台账.md              需求逐条状态
 │   ├── 调度协议.md              派工协议与实测数据
-│   └── 提示词分层.md            模板 / 技能 / 约定的分层依据
+│   ├── 提示词分层.md            模板 / 技能 / 约定的分层依据
+│   ├── 待办与评审方案.md        thinkrail 与生态调研结论 + 面板方案
+│   ├── 本机约定.md              装成 ~/.config/herdr-app/AGENTS.local.md
+│   └── 开发条例.md              全局开发硬规矩
 ├── .github/workflows/
 │   └── acceptance.yml           验收 CI
 ├── install.sh                   一键安装 / 恢复
-├── AGENTS.local.md              给工作台里跑的 agent 看的本机常驻约定
 └── LICENSE
 ```
 
