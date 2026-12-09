@@ -26,13 +26,10 @@ for d in "$HERE"/mods/*/; do
 done
 
 echo "== 3/5 角色模板 =="
-if [ -f "$HOME/.local/share/matt-templates/sync.py" ]; then
-  python3 "$HOME/.local/share/matt-templates/sync.py"
-else
-  mkdir -p "$HOME/.config/herdr-core/templates"
-  cp "$HERE"/templates/*.md "$HOME/.config/herdr-core/templates/"
-  echo "  已装 $(ls "$HERE"/templates/*.md | wc -l | tr -d ' ') 个模板"
-fi
+python3 "$HERE/tools/sync_templates.py"
+mkdir -p "$HOME/.config/herdr-core/templates"
+cp "$HERE"/templates/*.md "$HOME/.config/herdr-core/templates/"
+echo "  已装 $(ls "$HERE"/templates/*.md | wc -l | tr -d ' ') 个模板"
 
 echo "== 4/5 界面汉化 =="
 python3 "$HERE/tools/apply.py" herdr
