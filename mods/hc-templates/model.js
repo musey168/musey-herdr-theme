@@ -24,6 +24,21 @@ export function parseTemplate(text) {
 
 export const field = (parsed, key) => parsed.fields.find(([k]) => k === key)?.[1] ?? "";
 
+// A description in two halves: what the role does, and the tail that says when to use it.
+// Our own roles mark that tail with 适合; anything else splits at its last full stop.
+export function splitDescription(desc) {
+  const s = String(desc ?? "").trim();
+  const at = s.indexOf("适合");
+  if (at >= 0) return { what: s.slice(0, at).trim(), when: s.slice(at).trim() };
+  const stops = [...s.matchAll(/[。.!?！？]/g)].map((m) => m.index).filter((i) => i < s.length - 1);
+  const cut = stops.pop();
+  if (cut === undefined) return { what: s, when: "" };
+  return { what: s.slice(0, cut + 1).trim(), when: s.slice(cut + 1).trim() };
+}
+
+// What a prompt puts into the chat box: its `command` field, or its whole body.
+export const promptText = (parsed) => (field(parsed, "command") || parsed.body || "").trim();
+
 // The template's text with `values` ({ name, description, command }) set and every other line kept.
 export function serializeTemplate(parsed, values, body) {
   const fields = parsed.fields.map(([k, v]) => [k, v]);

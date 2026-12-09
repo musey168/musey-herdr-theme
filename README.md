@@ -14,7 +14,7 @@
 [![License](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](install.sh)
 [![UI](https://img.shields.io/badge/UI-简体中文-1a7f37.svg)](i18n/)
-[![Templates](https://img.shields.io/badge/角色模板-33-blue.svg)](templates/)
+[![Templates](https://img.shields.io/badge/角色模板-社区试用集-blue.svg)](tools/install-community-templates.sh)
 [![Skills](https://img.shields.io/badge/常驻技能-14-blue.svg)](skills/)
 [![Stars](https://img.shields.io/github/stars/musey168/musey-herdr-theme?style=social)](https://github.com/musey168/musey-herdr-theme/stargazers)
 
@@ -28,14 +28,14 @@
 让编码 agent 从「一个什么都会一点的助手」变成「一支有岗位分工的工程团队」。
 
 走的是纯自研路线：界面只保留运行环境和官方自带的能力，
-角色模板、常驻技能、面板 mod、汉化流水线、工具链全部由本仓库提供，
+常驻技能、面板 mod、汉化流水线、工具链全部由本仓库提供；角色模板层先用社区模板试用，验证后再由我们自研重写，
 不依赖任何第三方生态 mod。
 
 它解决的三个具体问题：
 
 | 痛点 | 现状 | 本项目的做法 |
 | --- | --- | --- |
-| 每次都要从零描述需求 | 一句 prompt 承载所有意图，agent 自由发挥 | 33 个角色模板，起点就带上下文、边界和汇报格式 |
+| 每次都要从零描述需求 | 一句 prompt 承载所有意图，agent 自由发挥 | 角色模板带上下文、边界和汇报格式；试用集装社区现成的，逐个验证 |
 | 上下文越用越脏 | 判断方法论和一次性任务混在一起，注意力被稀释 | 14 个常驻技能管「怎么判断」，模板管「干什么活」，两层分开 |
 | 活派出去就失联 | 起一个 agent 要手打一长串命令，多个任务互不知情 | 批量派工器一次发一整批，文件域隔离，跑完自动汇总 |
 
@@ -74,15 +74,19 @@ mod 支持热重载，一般不用重启 app。`./install.sh` 也是恢复现场
 左侧是官方自带的空间与智能体列表：空间下面直接挂出 worktree 和分支名，
 点开走主窗口标签页，不弹浮窗。
 中间是终端标签页，agent 在这里跑。
-右侧最右一块是本仓库的**模板面板**：33 个角色模板、搜索框、新建、查看、编辑、直接运行。
+右侧最右一块是本仓库的**模板面板**：最外层是「模板」目录，目录下分「角色模板 / 提示词模板」两块；
+角色模板能搜索、查看、编辑、直接运行，提示词模板点一下就插进当前对话框。
 
 ## 核心能力
 
 **角色模板体系**
 
-- `templates/` 下 33 个模板，全部自研：frontmatter 三字段（`name` / `description` / `command`）齐全，
-  列表描述是中文。
-- 覆盖交付、评审诊断、规划拆解、工程配置、调研写作、对话人机六类场景。
+- 模板层当前是**社区试用集**：`tools/install-community-templates.sh` 一键装 8 个社区角色
+  （fde-toolkit 的 aw-planner / aw-implementer / aw-reviewer，herdr-templates 的 coordinator /
+  deep-research / design-impl / evidence-slice / eval-bench），装到 `~/.config/herdr-core/templates`。
+- 装的时候只改两处：`command` 换成本机有的 `codex --no-daemon`，并追加 `source` / `license` 字段。
+  试用之后由我们自研重写真正好用的那些进仓库。
+- 判断方法论那一层留在**常驻技能**里（14 个自研技能），不占父 agent 上下文，做完即止。
 - 模板不占父 agent 的上下文，做完即止；需要跟人来回对稿的角色留在技能层，
   因为子 agent 没法追问用户，只能单向汇报。
 
@@ -134,7 +138,7 @@ mod 支持热重载，一般不用重启 app。`./install.sh` 也是恢复现场
 ```mermaid
 graph TB
   subgraph REPO["仓库 · 本项目"]
-    T["角色模板 33<br/>templates/*.md"]
+    T["角色模板试用集<br/>社区 8 个<br/>+ 自研重写"]
     S["常驻技能 14<br/>skills/*/SKILL.md"]
     L["主题布局<br/>layouts/musey-herdr-theme.json"]
     P["模板面板 mod<br/>mods/hc-templates"]
@@ -186,8 +190,8 @@ musey-herdr-theme/
 ├── layouts/
 │   └── musey-herdr-theme.json   唯一主题布局：左侧栏 + 主窗格 + 右侧面板
 ├── mods/
-│   └── hc-templates/            角色模板面板：列表 / 搜索 / 编辑 / 运行
-├── templates/                   33 个自研角色模板（装到 ~/.config/herdr-core/templates）
+│   └── hc-templates/            模板面板：角色模板 / 提示词模板两块
+├── templates/                   自研角色模板（当前为空，试用集由脚本装）
 ├── skills/                      14 个自研常驻技能（装到 ~/.codex/skills）
 ├── i18n/
 │   ├── files/herdr.json         这个分区负责哪些界面文件
@@ -199,6 +203,7 @@ musey-herdr-theme/
 │   ├── apply.py                 译文回写界面源码，改完 node --check
 │   ├── patch_tabs.py            给内置 sheet-tabs 插入「模板」按钮
 │   ├── dispatch/                批量派工器 + manifest
+│   ├── install-community-templates.sh  装社区角色模板试用集
 │   └── acceptance/              五个验收脚本 + run-all.sh
 ├── bin/
 │   └── musey                    终端优先 CLI
@@ -287,7 +292,7 @@ tools/dispatch/dispatch.sh tools/dispatch/manifest.txt 4
 **已完成**
 
 - 单一主题布局 + 一键安装（`./install.sh`）
-- 33 个自研角色模板，列表描述中文
+- 角色模板层改用社区试用集（8 个），自研重写随试用结果推进
 - 14 个自研常驻技能，模板 / 技能 / 约定三层分工
 - 角色模板面板（`mods/hc-templates`）：列表、搜索、查看、编辑、直接运行
 - 界面汉化流水线：单一 herdr 分区，465 条译文
@@ -322,8 +327,9 @@ tools/dispatch/dispatch.sh tools/dispatch/manifest.txt 4
 
 3. 提交信息写清楚改了什么、为什么这么改。
 
-**改角色模板**：直接编辑 `templates/<名字>.md`，frontmatter 的 `description` 写中文，
+**改角色模板**：自研模板放 `templates/<名字>.md`，frontmatter 的 `description` 写中文，
 正文是给 agent 看的指令。文件名必须和 frontmatter 里的 `name` 完全一致。
+社区试用集由 `tools/install-community-templates.sh` 管理，不在仓库里改。
 
 **改界面文案**：在 `i18n/zh/herdr.json` 里补 `{"English": "中文"}`，
 然后 `python3 tools/apply.py herdr` 回写，脚本会跑 `node --check`。

@@ -28,14 +28,20 @@ done
 
 echo "== 3/6 角色模板 =="
 mkdir -p "$HOME/.config/herdr-core/templates"
-cp "$HERE"/templates/*.md "$HOME/.config/herdr-core/templates/"
-# 装完把仓库里没有的旧模板清掉，避免残留改名前的旧名
+if compgen -G "$HERE/templates/*.md" >/dev/null 2>&1; then
+  cp "$HERE"/templates/*.md "$HOME/.config/herdr-core/templates/"
+mkdir -p "$HOME/.config/herdr-core/prompts" && cp "$HERE"/prompts/*.md "$HOME/.config/herdr-core/prompts/" && echo "  已装 $(ls "$HOME"/.config/herdr-core/prompts/*.md | wc -l | tr -d ' ') 个提示词模板"
+  echo "  已装 $(ls "$HERE"/templates/*.md | wc -l | tr -d ' ') 个自研模板"
+else
+  echo "  自研模板目录为空（当前用社区模板试用，见 tools/install-community-templates.sh）"
+fi
+# 清理我们自己的旧模板残留；带 source 字段的是社区模板，不动
 for f in "$HOME"/.config/herdr-core/templates/*.md; do
   [ -e "$f" ] || continue
   b="$(basename "$f")"
-  [ -e "$HERE/templates/$b" ] || { rm -f "$f"; echo "  已清理旧模板: $b"; }
+  if grep -q '^source: ' "$f"; then continue; fi
+  if [ ! -e "$HERE/templates/$b" ]; then rm -f "$f"; echo "  已清理旧模板: $b"; fi
 done
-echo "  已装 $(ls "$HERE"/templates/*.md | wc -l | tr -d ' ') 个模板"
 
 echo "== 4/6 常驻技能 =="
 mkdir -p "$HOME/.codex/skills"

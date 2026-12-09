@@ -8,6 +8,7 @@ import { exec, hc, home, readTextFile, writeTextFile } from "herdr";
 import { parseTemplate, parseListing, sourceDirOf, dirname } from "./model.js";
 
 export const templatesDir = () => `${home()}/.config/herdr-core/templates`;
+export const promptsDir = () => `${home()}/.config/herdr-core/prompts`;
 
 const PATHS = 'PATH="$HOME/.local/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; export PATH';
 async function sh(script, args = [], timeout = 30000) {
@@ -18,6 +19,7 @@ async function sh(script, args = [], timeout = 30000) {
 
 const LIST = `d="$1"
 if [ -d "$d" ]; then
+  echo D
   for f in "$d"/*.md; do
     if [ -L "$f" ]; then
       r=$(realpath "$f" 2>/dev/null || readlink -f "$f" 2>/dev/null || true)
@@ -40,6 +42,20 @@ export async function load() {
     e.parsed = parseTemplate(e.text);
   }));
   return { entries, skillshare, sourceDir: sourceDirOf(entries) };
+}
+
+// The prompts folder: the same .md files, but plain ones (no skillshare links).
+// A missing folder is an empty list, not an error.
+export async function loadPrompts() {
+  const out = await sh(LIST, [promptsDir()]);
+  const { entries } = parseListing(out);
+  await Promise.all(entries.map(async (e) => {
+    const text = await readTextFile(e.real ?? e.path).catch(() => null);
+    e.broken = text === null;
+    e.text = text ?? "";
+    e.parsed = parseTemplate(e.text);
+  }));
+  return { entries, exists: out.includes("D\n") };
 }
 
 // Saves new text over a template, only if the file still holds what was loaded.

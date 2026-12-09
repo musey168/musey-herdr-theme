@@ -240,3 +240,37 @@ E8 要做的两块，本轮单独查了一遍（GitHub API 检索 + 读 README �
 
 → 「官方已有 / 社区已有可直接用 / 都没有」的三分类结果是：**官方没有；社区两个方向都有可参照的实现；
 但都不是我们的形态**（一个要改 Codex 配置，一个在终端里不在面板里），所以是「照着自研」而不是「装」。
+
+## 附录二：官方右栏机制与社区清单复核（2026-12-09）
+
+**一、官方把右栏位和面板栈准备好了，缺的是内容。**
+
+`~/.config/herdr-app/layouts/main.json` 的右栏是一个 `panel` 列（368px，默认 `hidden`），
+里面是 `panel-body` 栈，现在只装 `files`、`changes` 两个块。
+`sheet-tabs` 负责开关它，启用的面板白名单在 `shared("workspace.panels")`，默认 `["files","changes"]`
+（`~/.config/herdr-app/mods/sheet-tabs/main.js:111-114`、`:243`）。
+→ 自研块挂进布局即可，**不需要造新的面板机制**，也不需要动官方 mod。
+
+**二、官方没有暴露「用户在 diff 里选了哪几行」的接口。**
+官方 `changes` mod 自己跑 `git status --porcelain=v1 -z`（`changes/main.js:24-27`）和
+`git diff`（`:243`），自己解析、自己画（`diffRows()` :78-89、`diffRow()` :288-296），
+只有**文件级**选择（`:318`），没有行级选区。
+`~/.config/herdr-app/herdr.d.ts` 里唯一的 selection 是**终端字符网格**
+（`TerminalSelectionState{start,end}` / `TerminalCell{row,col}`，:282-288），跟 diff 行号不是一回事。
+→ 行级评审只能自研 diff 视图；官方提交功能归官方，不重造。
+
+**三、社区清单再查一遍（gallery 1409 个 mod + GitHub API + README 原文）。**
+上表之外，待办侧还有 `mrcsxsiq/herdr-checklist`、`CMehlstaeubler/herdr-desk`、
+`karun012/herdr-mod-kata-todo`、`MrBullet/herdr-stages`、`petertornstrand/herdr-app-human`；
+评审侧还有 `vytasgavelis/herdr-reviewer`（17★）、`jakub-tucek/herdr-annotator`（13★）、
+`sangit0/herdr-code-review`（9★）、`mantiq-com/herdr-commit-review`（3★）、
+`jbped/herdr-mods`（Wingman，5★）、`jobace78/herdr-hunk-pane`（4★）、
+`ratnadeep007/herdr-project-workflow`。
+逐项的 star / 协议 / 能不能直接用 / 结论见 `docs/待办与评审方案.md` 第二节。
+
+其中最贴近本项目形态的是 **`herdr-reviewer`**：只依赖 `git` + `hc`，
+行级评论内联在行下，草稿按 scope 持久存，「Submit review」把所有评论合成一条带行号的消息
+发给空间里正在跑的 agent。唯一冲突点：它**接管 Changes 面板的位置**，不是并排右栏。
+
+→ 三分类最终结论：**官方没有；社区已有可直接用的若干个但形态都不对；
+值得做的是借鉴交互与数据结构、自己落在我们的主题布局里。**

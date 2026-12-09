@@ -1,5 +1,7 @@
 // hc templates beside your agents: list, view, edit, add, duplicate, remove and run the
 // templates herdr-core (`hc`) starts agents from (~/.config/herdr-core/templates/*.md).
+// The panel holds one 模板 directory with two modules under it: 角色模板 (the roles hc starts
+// agents from) and 提示词模板 (prompts you paste into a chat box, ~/.config/herdr-core/prompts).
 // Roles (props.role): the panel (default); "toggle", the tab-bar button that shows or hides the
 // layout's "hc-templates-panel" node; dialogs "create", "remove" and "run". A dialog does its own
 // work while it stays open (its tasks end when it closes), then tells the panel through shared
@@ -7,13 +9,18 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, EditorState, Editor } from "gpui-base";
 import { run, theme, settings, layout, spaces, focused, shared, setShared, openOverlay, closeOverlay, props as blockProps, checking, watchFolder, notify, home } from "herdr";
-import { field, serializeTemplate, modelOf, programOf, nameProblem, commandProblem, copyName, starterText, tilde, oneLine } from "./model.js";
-import { load, save, create, rename, remove, start, templatesDir } from "./store.js";
+import { field, serializeTemplate, modelOf, programOf, nameProblem, commandProblem, copyName, starterText, tilde, oneLine, splitDescription, promptText } from "./model.js";
+import { load, loadPrompts, save, create, rename, remove, start, templatesDir, promptsDir } from "./store.js";
 
 const MOD = "hc-templates";
 const PANEL = "hc-templates-panel"; // the layout node the toggle shows and hides
 const CHANGED = "hc-templates.changed"; // { at, select }: a dialog changed the folder
 const NOTICE_MS = 4000;
+// The two modules under the panel's 模板 directory.
+const MODULES = [
+  { key: "roles", label: "角色模板" },
+  { key: "prompts", label: "提示词模板" },
+];
 
 const stop = (_e, cx) => cx.stop_propagation();
 const icon = (name, size, color) => svg(`mods/${MOD}/icons/${name}.svg`).size(size).flex_none().text_color(color);
@@ -85,6 +92,24 @@ function label(text, t) {
   return div().flex_none().text_size(S().tiny).font_semibold().text_color(t.dim).child(text.toUpperCase());
 }
 
+// One segment of the module switch: its label and its own count.
+function segment(id, text, count, active, t, onClick) {
+  return h_flex().id(id).h(26).px(10).gap(6).flex_none().items_center().rounded(6).cursor_pointer()
+    .bg(active ? t.selected : t.background)
+    .text_size(S().small).text_color(active ? t.foreground : t.muted)
+    .when(active, (el) => el.font_semibold())
+    .hover((s) => s.bg(active ? t.selected : t.hover))
+    .on_mouse_down("left", stop)
+    .on_click((_e, cx) => onClick(cx))
+    .child(text)
+    .child(div().text_size(S().tiny).text_color(active ? t.muted : t.dim).child(String(count)));
+}
+
+// A button inside a clickable row: the click stays with the button.
+function rowButton(id, name, tip, t, onClick, o = {}) {
+  return iconButton(id, name, tip, t, (e, cx) => { cx.stop_propagation(); onClick(e, cx); }, o);
+}
+
 function inputBox(id, state, t, o = {}) {
   return div().id(id).h(30).px(9).flex().flex_none().items_center().rounded(7).border_1()
     .border_color(o.error ? t.ansi1 : t.border).bg(t.background).cursor_text().on_mouse_down("left", stop)
@@ -117,14 +142,18 @@ export default class Templates extends View {
     if (this.role === "toggle") return;
     if (this.role !== "panel") return this.initDialog(cx);
     this.state = null;      // load(): entries, skillshare, sourceDir
+    this.prompts = null;    // loadPrompts(): entries, exists
+    this.module = "roles";  // which module under 模板 is shown
     this.sel = null;        // the open template's name, or null for the list
     this.form = null;       // the open template's inputs
     this.error = null;      // the folder couldn't be read
+    this.promptError = null;// the prompts folder couldn't be read
     this.notice = null;     // { text, kind, at }
     this.busy = false;
     this.stale = false;     // the open template changed on disk while it had edits
-    this.search = InputState.new({ placeholder: "搜索模板" });
-    this.search.on("change", (_e, cx) => cx.notify());
+    this.searchRoles = InputState.new({ placeholder: "搜索模板" });
+    this.searchPrompts = InputState.new({ placeholder: "搜索提示词" });
+    for (const s of [this.searchRoles, this.searchPrompts]) s.on("change", (_e, cx) => cx.notify());
     this.seen = shared(CHANGED)?.at ?? 0;
     this.wasHidden = true;
     if (checking()) return;
@@ -136,6 +165,7 @@ export default class Templates extends View {
   async watch(cx) {
     for (;;) {
       const dirs = [templatesDir(), this.state?.sourceDir].filter(Boolean);
+      if (this.prompts?.exists) dirs.push(promptsDir());
       const watches = dirs.map((d) => watchFolder(d));
       try { await Promise.race(watches); } catch { await cx.sleep(10000); }
       for (const w of watches) w.cancel();
@@ -151,6 +181,12 @@ export default class Templates extends View {
     } catch (e) {
       this.error = message(e);
     }
+    try {
+      this.prompts = await loadPrompts();
+      this.promptError = null;
+    } catch (e) {
+      this.promptError = message(e);
+    }
     if (select !== undefined) this.sel = select;
     const entry = this.entry();
     if (this.sel && !entry) { this.sel = null; this.dropForm(); }
@@ -163,7 +199,20 @@ export default class Templates extends View {
   }
 
   entry() {
-    return this.sel ? this.state?.entries.find((e) => e.name === this.sel) ?? null : null;
+    return this.sel ? this.entries().find((e) => e.name === this.sel) ?? null : null;
+  }
+
+  // The entries of the module on show.
+  entries() {
+    return (this.module === "roles" ? this.state?.entries : this.prompts?.entries) ?? [];
+  }
+
+  searchState() {
+    return this.module === "roles" ? this.searchRoles : this.searchPrompts;
+  }
+
+  countOf(key) {
+    return (key === "roles" ? this.state?.entries?.length : this.prompts?.entries?.length) ?? 0;
   }
 
   dropForm() {
@@ -176,12 +225,12 @@ export default class Templates extends View {
   fill(entry) {
     this.dropForm();
     this.stale = false;
-    const t = theme(), p = entry.parsed;
+    const t = theme(), p = entry.parsed, prompts = this.module === "prompts";
     this.form = {
       entry,
       name: InputState.new({ value: entry.name, placeholder: "name" }),
-      description: InputState.new({ value: field(p, "description"), placeholder: "它做什么，以及你要给它什么" }),
-      command: InputState.new({ value: field(p, "command"), placeholder: "claude --model sonnet" }),
+      description: InputState.new({ value: field(p, "description"), placeholder: prompts ? "这段提示词做什么，什么时候用" : "它做什么，以及你要给它什么" }),
+      command: InputState.new({ value: field(p, "command"), placeholder: prompts ? "留空则插入下面的正文全文" : "claude --model sonnet" }),
       body: EditorState.new({ language: "markdown", value: p.body, soft_wrap: true, line_numbers: false, folding: false,
         font_family: mono(), font_size: 12,
         syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6, punctuation: t.muted } }),
@@ -221,12 +270,13 @@ export default class Templates extends View {
   async saveForm(cx) {
     if (this.busy || !this.form) return;
     const e = this.form.entry, v = this.values();
-    const problem = nameProblem(v.name, this.state.entries.map((x) => x.name), e.name) ?? commandProblem(v.command);
+    const problem = nameProblem(v.name, this.entries().map((x) => x.name), e.name)
+      ?? (this.module === "roles" ? commandProblem(v.command) : null);
     if (problem) { this.say(cx, problem, "error"); return cx.notify(); }
     this.busy = true; cx.notify();
     try {
       const text = serializeTemplate(e.parsed, v, v.body);
-      if (v.name !== e.name) await rename(this.state, e, v.name, text);
+      if (v.name !== e.name) await rename(this.module === "roles" ? this.state : { skillshare: false }, e, v.name, text);
       else await save(e, text);
       this.say(cx, v.name !== e.name ? `Renamed to ${v.name}` : "Saved");
       await this.reload(cx, v.name);
@@ -283,15 +333,25 @@ export default class Templates extends View {
     return div().flex_1().min_w(0).truncate().text_size(S().small).text_color(c).child(this.notice.text);
   }
 
-  renderList(t, node) {
-    const s = this.state, entries = s?.entries ?? [];
-    const q = this.search.value().trim().toLowerCase();
-    const shown = q ? entries.filter((e) => e.name.toLowerCase().includes(q)
-      || field(e.parsed, "description").toLowerCase().includes(q)) : entries;
-    const where = s?.sourceDir ? `${tilde(templatesDir(), home())} → ${tilde(s.sourceDir, home())}` : tilde(templatesDir(), home());
-    const rows = shown.map((e) => {
+  // The two modules under 模板: each with its own count.
+  moduleBar(t) {
+    return h_flex().flex_none().pl(14).pr(6).gap(4).items_center()
+      .children(MODULES.map((m) => segment(`seg-${m.key}`, m.label, this.countOf(m.key), this.module === m.key, t,
+        (cx) => { this.module = m.key; this.back(); cx.notify(); })));
+  }
+
+  // A description in two lines: what it does (trimmed to fit) and when to use it (whole).
+  description(desc, t) {
+    const parts = splitDescription(desc);
+    if (!parts.when) return div().max_h(36).overflow_hidden().text_size(S().small).text_color(t.muted).child(desc || "没有描述");
+    return v_flex().gap(2)
+      .child(div().max_h(36).overflow_hidden().text_size(S().small).text_color(t.dim).child(parts.what))
+      .child(div().text_size(S().small).text_color(t.muted).child(parts.when));
+  }
+
+  roleRows(t, shown) {
+    return shown.map((e) => {
       const model = modelOf(field(e.parsed, "command")), program = programOf(field(e.parsed, "command"));
-      const desc = field(e.parsed, "description");
       return h_flex().id(`row-${e.name}`).px(10).py(8).mx(6).gap(10).items_start().rounded(8).cursor_pointer()
         .hover((st) => st.bg(t.hover)).on_click((_ev, cx) => { this.open(e.name); cx.notify(); })
         .child(v_flex().flex_1().min_w(0).gap(3)
@@ -300,41 +360,94 @@ export default class Templates extends View {
             .children([e.broken ? pill("失效链接", t, t.ansi1) : null,
               program ? pill(program, t) : null, model ? pill(model, t, t.accent) : null,
               e.link ? icon("link", 11, t.dim) : null].filter(Boolean)))
-          .child(div().max_h(36).overflow_hidden().text_size(S().small).text_color(desc ? t.muted : t.dim).child(desc || "没有描述")))
+          .child(this.description(field(e.parsed, "description"), t)))
         .child(iconButton(`run-${e.name}`, "play", localSpace() ? `Run ${e.name} in a new tab` : "在这台电脑上显示一个空间来运行", t,
           () => openDialog({ role: "run", name: e.name }, 520, 420), { disabled: !localSpace() || e.broken, color: t.ansi2, icon: 12 }));
     });
+  }
+
+  // A prompt row inserts its text into the focused terminal; the title opens the full text.
+  promptRows(t, shown) {
+    return shown.map((e) => h_flex().id(`prow-${e.name}`).px(10).py(8).mx(6).gap(10).items_start().rounded(8).cursor_pointer()
+      .hover((st) => st.bg(t.hover))
+      .drag_paths([e.path])
+      .tooltip("点击插入到终端 · 拖进终端插入路径")
+      .on_click((_ev, cx) => this.insertPrompt(cx, e))
+      .child(v_flex().flex_1().min_w(0).gap(3)
+        .child(h_flex().gap(6).items_center().min_w(0)
+          .child(div().min_w(0).truncate().font_semibold().cursor_pointer()
+            .on_mouse_down("left", stop)
+            .on_click((_ev, cx) => { cx.stop_propagation(); this.open(e.name); cx.notify(); })
+            .tooltip("查看全文")
+            .child(e.name))
+          .children([e.broken ? pill("失效链接", t, t.ansi1) : null].filter(Boolean)))
+        .child(this.description(field(e.parsed, "description"), t)))
+      .child(rowButton(`ins-${e.name}`, "copy", "插入到终端", t, (_e, cx) => this.insertPrompt(cx, e), { color: t.ansi2, icon: 12 })));
+  }
+
+  // Puts a prompt's text into the focused terminal: hand the keyboard back to it, then paste.
+  insertPrompt(cx, entry) {
+    const text = promptText(entry.parsed);
+    if (!text) { this.say(cx, "这个提示词没有正文", "error"); return cx.notify(); }
+    const term = focused()?.terminal;
+    if (!term) { this.say(cx, "先点一下终端，再插入提示词", "error"); return cx.notify(); }
+    run("pane.focus", { terminal: term });
+    cx.write_to_clipboard(text);
+    run("terminal.paste");
+    this.say(cx, `已把「${entry.name}」插入终端`);
+    cx.notify();
+  }
+
+  renderList(t, node) {
+    const roles = this.module === "roles";
+    const s = roles ? this.state : this.prompts, entries = this.entries();
+    const q = this.searchState().value().trim().toLowerCase();
+    const shown = q ? entries.filter((e) => e.name.toLowerCase().includes(q)
+      || field(e.parsed, "description").toLowerCase().includes(q)) : entries;
+    const where = roles
+      ? (s?.sourceDir ? `${tilde(templatesDir(), home())} → ${tilde(s.sourceDir, home())}` : tilde(templatesDir(), home()))
+      : tilde(promptsDir(), home());
+    const rows = roles ? this.roleRows(t, shown) : this.promptRows(t, shown);
+    const actions = [iconButton("reload", "reload", "重新加载", t, (_e, cx) => cx.spawn(async (cx) => this.reload(cx)))];
+    if (roles) actions.push(button("new", "新建", t, () => openDialog({ role: "create", mode: "new" }, 460, 300), { icon: "plus" }));
     return v_flex().size_full().min_h(0)
-      .child(this.header(t, node, { mark: true, title: "模板", pills: s ? [pill(String(shown.length), t)] : [],
-        search: searchBox("search", this.search, t) },
-        [iconButton("reload", "reload", "重新加载", t, (_e, cx) => cx.spawn(async (cx) => this.reload(cx))),
-          button("new", "新建", t, () => openDialog({ role: "create", mode: "new" }, 460, 300), { icon: "plus" })]))
+      .child(this.header(t, node, { mark: true, title: "模板", search: searchBox("search", this.searchState(), t) }, actions))
+      .child(this.moduleBar(t))
       .child(div().flex_none().px(14).py(6).truncate().text_size(S().tiny).text_color(t.dim).child(where))
-      .child(this.error
-        ? v_flex().p(14).gap(6).child(div().text_color(t.ansi1).child("读不了模板目录")).child(div().text_size(S().small).text_color(t.muted).child(this.error))
+      .child((roles ? this.error : this.promptError)
+        ? v_flex().p(14).gap(6).child(div().text_color(t.ansi1).child("读不了模板目录")).child(div().text_size(S().small).text_color(t.muted).child(roles ? this.error : this.promptError))
         : !s ? div().p(14).text_color(t.dim).child("加载中…")
         : entries.length === 0
-          ? v_flex().p(14).gap(10).child(div().text_color(t.muted).child("还没有模板。模板就是 hc 启动智能体时用的角色：hc run <名字> \"任务\"。"))
-            .child(h_flex().child(button("new-empty", "新建模板", t, () => openDialog({ role: "create", mode: "new" }, 460, 300), { kind: "solid", icon: "plus" })))
+          ? roles
+            ? v_flex().p(14).gap(10).child(div().text_color(t.muted).child("还没有模板。模板就是 hc 启动智能体时用的角色：hc run <名字> \"任务\"。"))
+              .child(h_flex().child(button("new-empty", "新建模板", t, () => openDialog({ role: "create", mode: "new" }, 460, 300), { kind: "solid", icon: "plus" })))
+            : v_flex().p(14).gap(6).child(div().text_color(t.muted).child("还没有提示词。提示词是插进对话框的一段话，放在 ~/.config/herdr-core/prompts/*.md。"))
         : shown.length === 0
-          ? div().p(14).text_color(t.dim).child("没有匹配的模板")
+          ? div().p(14).text_color(t.dim).child(roles ? "没有匹配的模板" : "没有匹配的提示词")
           : v_flex().id("rows").flex_1().min_h(0).py(4).gap(2).overflow_y_scrollbar().children(rows))
       .child(h_flex().h(34).flex_none().px(14).items_center().border_t(1).border_color(t.border)
-        .child(this.noticeLine(t) ?? div().flex_1().text_size(S().small).text_color(t.dim).child(s?.skillshare && s?.sourceDir ? "已与 skillshare 关联：改动会写回你的源目录" : "点击模板可查看或编辑")));
+        .child(this.noticeLine(t) ?? div().flex_1().text_size(S().small).text_color(t.dim).child(roles
+          ? (s?.skillshare && s?.sourceDir ? "已与 skillshare 关联：改动会写回你的源目录" : "点击模板可查看或编辑")
+          : "点击提示词插入终端 · 拖进终端插入路径")));
   }
 
   renderDetail(t, entry, node) {
     const f = this.form, dirty = this.dirty(), v = this.values();
+    const prompts = this.module === "prompts";
     const model = modelOf(v.command);
-    const nameErr = v.name !== entry.name ? nameProblem(v.name, this.state.entries.map((x) => x.name), entry.name) : null;
+    const nameErr = v.name !== entry.name ? nameProblem(v.name, this.entries().map((x) => x.name), entry.name) : null;
     const local = Boolean(localSpace());
-    const actions = [
+    const actions = prompts ? [
+      iconButton("d-edit", "edit", local && focused()?.pane ? "在终端旁边的 $EDITOR 里打开文件" : "在这台电脑上显示一个空间来打开", t,
+        () => this.editorPane(entry), { disabled: !local || !focused()?.pane }),
+      iconButton("d-remove", "trash", "删除", t, () => openDialog({ role: "remove", name: entry.name, module: "prompts" }, 460, 240), { color: t.ansi1 }),
+    ] : [
       iconButton("d-run", "play", local ? "在新标签页里运行" : "在这台电脑上显示一个空间来运行", t,
         () => openDialog({ role: "run", name: entry.name }, 520, 420), { disabled: !local || entry.broken, color: t.ansi2, icon: 12 }),
       iconButton("d-copy", "copy", "复制一份", t, () => openDialog({ role: "create", mode: "copy", from: entry.name }, 460, 240)),
       iconButton("d-edit", "edit", local && focused()?.pane ? "在终端旁边的 $EDITOR 里打开文件" : "在这台电脑上显示一个空间来打开", t,
         () => this.editorPane(entry), { disabled: !local || !focused()?.pane }),
-      iconButton("d-remove", "trash", "删除", t, () => openDialog({ role: "remove", name: entry.name }, 460, 240), { color: t.ansi1 }),
+      iconButton("d-remove", "trash", "删除", t, () => openDialog({ role: "remove", name: entry.name, module: "roles" }, 460, 240), { color: t.ansi1 }),
     ];
     return v_flex().size_full().min_h(0)
       .child(this.header(t, node, { back: true, title: entry.name,
@@ -347,9 +460,9 @@ export default class Templates extends View {
         .child(label("名称", t)).child(inputBox("f-name", f.name, t, { error: Boolean(nameErr) }))
         .children([nameErr ? div().text_size(S().tiny).text_color(t.ansi1).child(nameErr) : null].filter(Boolean))
         .child(label("描述", t)).child(inputBox("f-desc", f.description, t, { size: S().small }))
-        .child(label("命令", t)).child(inputBox("f-cmd", f.command, t, { mono: true, size: S().small }))
-        .child(h_flex().pt(4).items_center().child(label("角色指令", t)).child(div().flex_1())
-          .child(div().text_size(S().tiny).text_color(t.dim).child("在任务之前发送")))
+        .child(label(prompts ? "插入正文" : "命令", t)).child(inputBox("f-cmd", f.command, t, { mono: !prompts, size: S().small }))
+        .child(h_flex().pt(4).items_center().child(label(prompts ? "提示词正文" : "角色指令", t)).child(div().flex_1())
+          .child(div().text_size(S().tiny).text_color(t.dim).child(prompts ? "插进对话框的正文" : "在任务之前发送")))
         .child(div().id("f-body").flex_1().min_h(120).flex().rounded(7).border_1().border_color(t.border).bg(t.surface).overflow_hidden()
           .on_mouse_down("left", stop).child(Editor.new(f.body).flex_1().min_h(0))))
       .child(h_flex().h(46).flex_none().px(14).gap(8).items_center().border_t(1).border_color(t.border)
@@ -406,7 +519,8 @@ export default class Templates extends View {
     const p = blockProps();
     this.busy = true; this.err = null; cx.notify();
     try {
-      const s = await load(), e = s.entries.find((x) => x.name === p.name);
+      const list = p.module === "prompts" ? await loadPrompts() : await load();
+      const e = list.entries.find((x) => x.name === p.name);
       if (e) await remove(e);
       setShared(CHANGED, { at: Date.now(), select: null });
       this.close();
@@ -448,8 +562,11 @@ export default class Templates extends View {
     }
     if (p.role === "remove") {
       const go = (_e, cx) => cx.spawn(async (cx) => this.doRemove(cx));
+      const prompts = p.module === "prompts";
       return this.dialog(t, `Remove ${p.name}?`, null,
-        [div().text_size(S().small).text_color(t.muted).child(`This deletes ${p.name}.md. When it is a link, the file it points to is deleted too, so it won't come back on the next sync. It can't be undone here.`)],
+        [div().text_size(S().small).text_color(t.muted).child(prompts
+          ? `This deletes ${p.name}.md from the prompts folder. It can't be undone here.`
+          : `This deletes ${p.name}.md. When it is a link, the file it points to is deleted too, so it won't come back on the next sync. It can't be undone here.`)],
         [cancel, button("remove", this.busy ? "正在删除…" : "删除", t, go, { kind: "danger", disabled: this.busy })]);
     }
     if (p.role === "run") {

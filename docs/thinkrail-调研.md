@@ -101,3 +101,20 @@ agent 现在在做什么"摊在同一屏**。这正是我们要的，落地方�
 - agent 侧协议原文：`Contents/Resources/app/runtime/skills/host/todos/SKILL.md`
 - 面板交互全集：`Contents/Resources/app/views/web/assets/PlanPane-DBhWjH3w.js`（i18n key）
 - 宿主逻辑：`Contents/Resources/app/runtime/server-runtime.ts`（bun 打包压缩，工具名与持久化路径可查）
+
+## 附录二：面板源码复核（2026-12-09，读打包产物）
+
+上一节说「人也可以编辑」，本轮读前端产物后又收窄了一次。证据：
+`views/web/assets/*.js` 全量 grep `todo.update` **0 命中**，
+宿主 `TodoStore`（server-runtime.ts:834022-834310）也没有 move/reorder 方法。
+
+| 事实 | 证据 |
+| --- | --- |
+| 人**能**：加任务（`todo.add`，写 `origin:"user"`）、删未完成项（`todo.remove`，done 与评审中的不能删）、触发评审（`todo.startReview` / `todo.reviewAll`） | server-runtime.ts:918124 / 918140 / 918150 / 918158；`removeTodo()` 限制 — :909750-909775 |
+| 人**不能**：勾选、改状态、改标题、改备注、重排。状态只由 agent 的 `todo_update` 驱动 | 前端从未调用 `todo.update`；`TODO_STATUSES`/`TODO_ORIGINS` — :833852-833853 |
+| 人加完任务，宿主用 `session.nudge` 立刻提示 agent 去重读 | 固定文案 `A TODO was added to the list: "<title>". Read the TODO list with todo_list …`；`nudgeSession()` — :874481-874505（agent 忙则入队 followUp，在等输入则返回 `needs_input` 不发） |
+| 刷新靠 WS 推送，不轮询 | `pi.event`（`tool_execution_end` / `agent_settled`）去抖 250ms 重拉 `todo.list`；另订阅 `review.changed` — index-mMfrWVKf.js:51 |
+| 评审是真回路，不是留言板 | 评审包渲染成 XML 当成一次 prompt 投进该文件的会话，agent 改完调 `resolve_comment` 结案 — `sendToFileChat()` :917694、`INSTRUCTIONS2` :903746 |
+
+结论对我们的影响：thinkrail 的「共享计划」靠**同一份文件 + agent 每次重读 + nudge 提醒**，
+不靠推送，也不靠人手工勾选。我们可以照抄这套语义（详见 `docs/待办与评审方案.md` 4.4 / 4.5）。
