@@ -20,6 +20,18 @@ JUNK = re.compile(
     r"\bthis\.|\.child\(|\bnull\b|\bundefined\b|\btrue\b|\bfalse\b|[{};]|"
     r",\s*\w+\s*:|\)\s*\.|=\s*[a-zA-Z_$]+\s*[,)]"
 )
+# 界面文案里也有分号、「词:」这类写法，代码碎片只按强特征判
+STRONG = re.compile(
+    r"&&|\|\||===|\?\?|=>|\?\.|\bconst\b|\blet\b|\breturn\b|\bfunction\b|"
+    r"\bthis\.|\.child\(|\bnull\b|\bundefined\b|\btrue\b|\bfalse\b"
+)
+
+
+def is_prose(s):
+    """插值 ${...} 里的代码原样留着，只看它外面的文字算不算文案。"""
+    if not re.search(r"[A-Za-z]", s):
+        return False
+    return not STRONG.search(re.sub(r"\$\{[^}]*\}", " ", s))
 
 
 def load(part):
@@ -38,13 +50,17 @@ def apply_file(path, zh):
     for en, cn in zh.items():
         if not cn or cn == en:
             continue
-        if JUNK.search(en) or "\n" in en:
+        if "\n" in en:
+            continue
+        if JUNK.search(en) and not is_prose(en):
             continue
         if re.fullmatch(r"[A-Za-z]+", en):
             # 单个英文词：全小写的多半是内部 id，跳过；大写开头的是界面文案
             if not en[0].isupper():
                 continue
-        elif re.fullmatch(r"[\w./:#@\-]+", en):
+        elif re.fullmatch(r"[\w./:#@\-]+", en) and (
+            en[0].islower() or any(c in en for c in "./:@_")
+        ):
             continue
         if en.startswith(
             ("mods/", "${ASSETS}", "chevron-", "close-", "face-", "mi-", "ph-",
@@ -52,13 +68,16 @@ def apply_file(path, zh):
         ):
             continue
         # 源码里的字面量可能是双引号/单引号/反引号，三种都试
-        for q in ('"', "'", "`"):
+        # 带插值的只在反引号里找，免得改到同名的普通字符串
+        for q in ("`",) if "${" in en else ('"', "'", "`"):
             old = q + en + q
-            esc = cn.replace("\\", "\\\\")
+            # 表里的 \n 是 JS 转义：先还原成真换行，再按 JS 规则写回
+            esc = cn.replace("\\n", "\n").replace("\\", "\\\\")
             if q == '"':
                 esc = esc.replace('"', '\\"')
             elif q == "'":
                 esc = esc.replace("'", "\\'")
+            esc = esc.replace("\n", "\\n")
             new = q + esc + q
             n = src.count(old)
             if n:
