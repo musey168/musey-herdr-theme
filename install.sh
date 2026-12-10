@@ -72,14 +72,20 @@ for f in "$HERE"/prompts/*.md; do
   basename "$f" >> "$PROMPT_MANIFEST"
 done
 echo "== 4/6 常驻技能 =="
-mkdir -p "$HOME/.codex/skills"
-for d in "$HERE"/skills/*/; do
-  [ -d "$d" ] || continue
-  name="$(basename "$d")"
-  mkdir -p "$HOME/.codex/skills/$name"
-  cp -R "$d". "$HOME/.codex/skills/$name/"
-  echo "  已装 skill: $name"
-done
+# 默认不装。2026-12-10 用户明确：只换主题，没让装技能 —— 装技能属于改本机的
+# ~/.codex/skills，不是换主题的一部分，会顶掉用户自己那套。要装显式加 --with-skills。
+if [ "${1:-}" = "--with-skills" ]; then
+  mkdir -p "$HOME/.codex/skills"
+  for d in "$HERE"/skills/*/; do
+    [ -d "$d" ] || continue
+    name="$(basename "$d")"
+    mkdir -p "$HOME/.codex/skills/$name"
+    cp -R "$d". "$HOME/.codex/skills/$name/"
+    echo "  已装 skill: $name"
+  done
+else
+  echo "  跳过（要装加 --with-skills）"
+fi
 
 echo "== 5/6 界面汉化 =="
 python3 "$HERE/tools/apply.py" herdr

@@ -30,7 +30,8 @@
 
 - 一个主题布局 `musey-herdr-theme`：左侧栏两段、顶栏三个面板按钮、右侧面板区；
 - 2 个自研面板 mod：待办、模板；
-- 14 个提示词模板、14 个常驻技能，以及 465 条界面汉化。
+- 14 个提示词模板，以及 465 条界面汉化。仓库里另带 14 个自研技能，但**默认不装**
+  （`--with-skills` 才装）—— 换主题不该动你本机已有的那套技能。
 
 走的是纯自研路线：不装第三方生态 mod，不自己造运行时，agent 跑在官方终端里。
 
@@ -52,7 +53,7 @@ cd musey-herdr-theme
 | 1 主题布局 | 拷布局文件，`layout.set` + `layout.switch` | `~/.config/herdr-app/layouts/` |
 | 2 自研 mods | 拷 `mods/*` 两个面板，清掉已下线的 mod 与数据 | `~/.config/herdr-app/mods/` |
 | 3 提示词模板 | 拷 `prompts/*.md`，清掉本机残留的角色模板 | `~/.config/herdr-core/prompts/` |
-| 4 常驻技能 | 拷 `skills/*` | `~/.codex/skills/` |
+| 4 常驻技能 | 默认跳过，要装加 `--with-skills` | `~/.codex/skills/` |
 | 5 界面汉化 | 回写译文，再打两个补丁脚本（顶栏按钮、官方 worktree 入口下线） | 内置 mod 的原位文件 |
 | 6 个人约定 | 装 `AGENTS.local.md`，把 `bin/musey` 链到 `~/.local/bin/` | `~/.config/herdr-app/`、`~/.local/bin/` |
 
@@ -144,7 +145,8 @@ hc run --bg --name <会话名> --cwd <目录> -- pi --model trae-cn/deepseek-v4.
 模板与技能分两层，按上下文成本分，不按功能分：
 
 - **提示词模板**（`~/.config/herdr-core/prompts/`，14 个）：插进对话框的一段话，不自动发送。
-- **技能**（`~/.codex/skills/`，14 个）：读一次就改变后续所有动作的判断方法论，随叫随到。
+- **技能**（`~/.codex/skills/`）：读一次就改变后续所有动作的判断方法论，随叫随到。
+  仓库里带 14 个自研版，`install.sh --with-skills` 才装，默认不动你本机已有的技能。
 - 子会话没法追问用户，只能单向汇报，所以需要来回对稿的角色留在技能层。
 
 ## 架构
