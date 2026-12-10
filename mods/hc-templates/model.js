@@ -1,9 +1,9 @@
-// What an hc template is, as text. No Herdr imports, so the tests run it under plain Node.
+// What a prompt template is, as text. No Herdr imports, so the tests run it under plain Node.
 //
-// A template is `<templates>/<name>.md`: frontmatter (`name`, `description`, `command`) between
-// `---` lines, then the instructions hc puts before the task in the agent's first message.
-// hc keys a template by its file name, not the `name` field, and reads each value as the raw
-// text after `key:` (quotes are kept as typed), so values are written plain, on one line.
+// A template is `<folder>/<name>.md`: frontmatter (`name`, `description`, `command`) between
+// `---` lines, then the body that gets pasted into a chat box. The name field is not the file
+// name; every value is read as the raw text after `key:` (quotes are kept as typed), so values
+// are written plain, on one line.
 
 export const KNOWN = ["name", "description", "scope", "args", "group", "command"];
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -24,8 +24,9 @@ export function parseTemplate(text) {
 
 export const field = (parsed, key) => parsed.fields.find(([k]) => k === key)?.[1] ?? "";
 
-// A description in two halves: what the role does, and the tail that says when to use it.
-// Our own roles mark that tail with 适合; anything else splits at its last full stop.
+// A description in two halves: what the prompt does, and the tail that says when to use it.
+// A description that marks that tail with 适合 splits there; anything else splits at its last
+// full stop.
 export function splitDescription(desc) {
   const s = String(desc ?? "").trim();
   const at = s.indexOf("适合");
@@ -85,18 +86,6 @@ export function serializeTemplate(parsed, values, body) {
 
 export const oneLine = (s) => String(s ?? "").replace(/[\r\n]+/g, " ").trim();
 
-// The model a command asks for: `--model sonnet` or `--model=sonnet`.
-export function modelOf(command) {
-  const m = /(?:^|\s)--model(?:=|\s+)(\S+)/.exec(command ?? "");
-  return m ? m[1] : null;
-}
-
-// The program a command starts: its first word, without a path.
-export function programOf(command) {
-  const first = String(command ?? "").trim().split(/\s+/)[0] ?? "";
-  return first.split("/").pop() || null;
-}
-
 // An error message, or null when `name` can be a template file name.
 export function nameProblem(name, taken = [], current = null) {
   const n = String(name ?? "").trim();
@@ -108,35 +97,12 @@ export function nameProblem(name, taken = [], current = null) {
   return null;
 }
 
-export function commandProblem(command) {
-  return oneLine(command) ? null : "填上启动 agent 的命令";
-}
-
 // A free name for a copy: reviewer-copy, reviewer-copy-2, ...
 export function copyName(name, taken) {
   const lower = new Set(taken.map((t) => t.toLowerCase()));
   let n = `${name}-copy`;
   for (let i = 2; lower.has(n.toLowerCase()); i++) n = `${name}-copy-${i}`;
   return n;
-}
-
-// A new template's text: a starting point shaped like the shipped roles.
-export function starterText(name, description = "", command = "claude --model sonnet --permission-mode auto") {
-  return serializeTemplate({ fields: [] }, { name, description, command }, [
-    `你是一个 ${name}，由一个 lead agent 通过 herdr-core（hc）启动。`,
-    "",
-    "## 怎么干活",
-    "",
-    "- ",
-    "",
-    "## 怎么汇报",
-    "",
-    "- 你的 lead 是 `hc get $HC_TERMINAL_ID --json` 里的 `parent` 字段，除非任务里点名了别的 terminal。",
-    '- 做完或卡住时，用 `hc send <lead> "<1-3 行的结果，报告路径>"` 汇报。',
-    "",
-    "## 你的任务",
-    "",
-  ].join("\n"));
 }
 
 // A new prompt's body: three lines that say what to write there.
@@ -155,34 +121,18 @@ export function promptBase() {
   return parseTemplate("---\nname:\ndescription:\ncommand:\n---\n");
 }
 
-// The directory most links point into: where new templates go when the folder is made of links.
-export function sourceDirOf(entries) {
-  const counts = new Map();
-  for (const e of entries) {
-    if (!e.link || !e.real) continue;
-    const d = dirname(e.real);
-    counts.set(d, (counts.get(d) ?? 0) + 1);
-  }
-  let best = null, n = 0;
-  for (const [d, c] of counts) if (c > n) { best = d; n = c; }
-  return best;
-}
-
-export const dirname = (p) => String(p).replace(/\/[^/]*$/, "") || "/";
 export const basename = (p) => String(p).split("/").pop();
 
-// `ls`-style lines from the listing script: "L\t<path>\t<real>", "F\t<path>\t<path>", "S".
+// `ls`-style lines from the listing script: "L\t<path>\t<real>", "F\t<path>\t<path>".
 export function parseListing(stdout) {
   const entries = [];
-  let skillshare = false;
   for (const line of String(stdout ?? "").split("\n")) {
-    if (line === "S") { skillshare = true; continue; }
     const [kind, path, real] = line.split("\t");
     if ((kind !== "L" && kind !== "F") || !path) continue;
     entries.push({ name: basename(path).replace(/\.md$/, ""), path, link: kind === "L", real: real || null });
   }
   entries.sort((a, b) => a.name.localeCompare(b.name));
-  return { entries, skillshare };
+  return { entries };
 }
 
 // A short home-relative path for display.

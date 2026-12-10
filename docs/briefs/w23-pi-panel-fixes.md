@@ -1,5 +1,7 @@
 # W23 pi 对接三处硬伤（串台 / 项目状态不回写 / worktree 派工）
 
+> 2026-12-10：本文涉及的功能已按用户指令删除（LoopForge / 角色模板 / thinkrail 调研 / LoopX 目标面板），本文件仅作历史档案。
+
 ## 背景
 
 `docs/审计-pi对接.md`（W18 / t9d，只读实测，12 张截图在 `docs/screenshots/pi-audit/`）跑完 8 条链路，

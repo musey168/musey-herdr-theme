@@ -4,13 +4,13 @@
 # NOTE (do not "clean this up"): macOS ships bash 3.2, and under zh_CN.UTF-8
 # bash drops one byte of every CJK literal in a script file, which then breaks
 # codex with "invalid UTF-8". So every literal in this file stays ASCII.
-# Chinese text only ever appears as data (template descriptions) or in the
+# Chinese text only ever appears as data or in the
 # Chinese manual under docs/.
 set -uo pipefail
 
 MUSEY_VERSION="0.1.0"
+MODEL="trae-cn/deepseek-v4.1-flash-max"
 
-TPL_DIR="${MUSEY_TPL_DIR:-$HOME/.config/herdr-core/templates}"
 SKILL_DIR="${MUSEY_SKILL_DIR:-$HOME/.codex/skills}"
 
 JUST_JSON=0
@@ -81,38 +81,6 @@ terminal_state() {
   hc get "$1" --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin).get("state",""))' 2>/dev/null
 }
 
-template_names() {
-  hc templates --json 2>/dev/null | python3 -c 'import json,sys;print("\n".join(t.get("name","") for t in json.load(sys.stdin).get("templates",[])))' 2>/dev/null
-}
-
-template_exists() {
-  [ -f "$TPL_DIR/$1.md" ] && return 0
-  template_names | grep -Fqx "$1"
-}
-
-# The role catalog as TSV: name, description, command.
-role_rows() {
-  local rows=""
-  # hc is the source of truth (it reads the files it starts agents from); the files are
-  # the fallback when hc is missing, and the only source when MUSEY_TPL_DIR points elsewhere.
-  if [ -z "${MUSEY_TPL_DIR:-}" ] && have hc; then
-    rows=$(hc templates --json 2>/dev/null | python3 -c 'import json,sys
-for t in json.load(sys.stdin).get("templates",[]):
-    print("\t".join([t.get("name",""), (t.get("description","") or "").replace("\n"," "), t.get("command","") or ""]))' 2>/dev/null)
-  fi
-  if [ -z "$rows" ] && [ -d "$TPL_DIR" ]; then
-    local f n d c
-    for f in "$TPL_DIR"/*.md; do
-      [ -f "$f" ] || continue
-      n=$(sed -n 's/^name:[[:space:]]*//p' "$f" | head -1)
-      d=$(sed -n 's/^description:[[:space:]]*//p' "$f" | head -1)
-      c=$(sed -n 's/^command:[[:space:]]*//p' "$f" | head -1)
-      [ -n "$n" ] && rows="${rows}${n}"$'\t'"${d}"$'\t'"${c}"$'\n'
-    done
-  fi
-  printf '%s' "$rows"
-}
-
 require_agent() {
   hc get "$1" --json >/dev/null 2>&1 || die "no such agent: $1 (see 'musey ls')"
 }
@@ -143,13 +111,6 @@ cmd_doctor() {
     broken=1
   fi
 
-  if have codex; then
-    add codex ok "$(codex --version 2>&1 | head -1)"
-  else
-    add codex missing "not in PATH"
-    broken=1
-  fi
-
   if have git; then
     add git ok "$(git --version 2>&1 | head -1)"
   else
@@ -170,17 +131,14 @@ cmd_doctor() {
     broken=1
   fi
 
-  local ntpl=0 nskill=0
-  if [ -d "$TPL_DIR" ]; then
-    ntpl=$(find "$TPL_DIR" -maxdepth 1 -name '*.md' -type f 2>/dev/null | wc -l | tr -d ' ')
-  fi
+  local nskill=0
   if [ -d "$SKILL_DIR" ]; then
     nskill=$(find "$SKILL_DIR" -maxdepth 2 -name SKILL.md -type f 2>/dev/null | wc -l | tr -d ' ')
   fi
-  if [ "$ntpl" -gt 0 ]; then
-    add templates ok "$ntpl role templates in $TPL_DIR"
+  if have pi; then
+    add runtime ok "$(command -v pi)"
   else
-    add templates missing "none in $TPL_DIR - fix with: ./install.sh"
+    add runtime missing "pi not in PATH - agents cannot start"
     broken=1
   fi
   if [ "$nskill" -gt 0 ]; then
@@ -228,44 +186,6 @@ cmd_doctor() {
   echo '=> READY: terminal workbench is usable.'
 }
 
-# The role catalog: every role hc can start, with what it is for and what starts it.
-# Grouped by command (the one thing hc tells us about a role besides its name and
-# description), sorted by name inside a group, optionally filtered by keyword.
-cmd_roles() {
-  local filter="${1:-}"
-  local rows
-  rows=$(role_rows)
-  [ -n "$rows" ] || die "no role templates found (looked in $TPL_DIR and 'hc templates')"
-
-  if [ "$JUST_JSON" = "1" ]; then
-    printf '%s' "$rows" | python3 -c 'import json,sys
-rows=[l.rstrip("\n").split("\t") for l in sys.stdin if l.strip()]
-q=sys.argv[1].lower()
-out=[{"name":r[0],"description":r[1],"command":r[2] if len(r)>2 else ""} for r in rows if not q or q in (r[0]+" "+r[1]).lower()]
-print(json.dumps(out,ensure_ascii=False,indent=2))' "$filter"
-    return 0
-  fi
-
-  printf '%s' "$rows" | python3 -c 'import sys
-rows=[l.rstrip("\n").split("\t") for l in sys.stdin if l.strip()]
-q=sys.argv[1].lower()
-sel=[r for r in rows if not q or q in (r[0]+" "+r[1]).lower()]
-if not sel:
-    print("no role matches: "+q)
-    sys.exit(0)
-groups={}
-for r in sel:
-    groups.setdefault(r[2] if len(r)>2 else "", []).append(r)
-head="roles: %d" % len(sel)
-if q: head += " matching \""+q+"\""
-print(head+" ("+sys.argv[2]+")")
-for cmd in sorted(groups):
-    print()
-    print("== %s (%d)" % (cmd or "(no command)", len(groups[cmd])))
-    for r in sorted(groups[cmd], key=lambda x: x[0]):
-        print("   %-26s %s" % (r[0], r[1]))' "$filter" "$TPL_DIR"
-}
-
 cmd_new() {
   local name="${1:-}"
   [ -n "$name" ] || die "usage: musey new <name>"
@@ -308,12 +228,8 @@ cmd_new() {
 }
 
 cmd_run() {
-  local tpl="${1:-}"
-  [ $# -gt 0 ] && shift
-  [ -n "$tpl" ] || die "usage: musey run <role> <task...> [--name <session>]"
   local task="$*"
-  [ -n "$task" ] || die "task text is required"
-  template_exists "$tpl" || die "unknown role: $tpl (see 'musey roles')"
+  [ -n "$task" ] || die "usage: musey run <task...> [--name <session>]"
 
   local dir="${OPT_CWD:-$(repo_root "$PWD")}"
   [ -n "$dir" ] || dir="$PWD"
@@ -327,13 +243,12 @@ cmd_run() {
     name="$OPT_NAME"
     hc get "$name" >/dev/null 2>&1 && die "session name already in use: $name"
   else
-    local tpart="$tpl" i=1
-    [ ${#tpart} -gt 24 ] && tpart="${tpart:0:24}"
+    local i=1
     while :; do
-      name="musey-${tpart}-${i}"
+      name="musey-agent-${i}"
       hc get "$name" >/dev/null 2>&1 || break
       i=$((i + 1))
-      [ "$i" -gt 99 ] && die "no free session name for role $tpl"
+      [ "$i" -gt 99 ] && die "no free session name"
     done
   fi
 
@@ -349,7 +264,7 @@ cmd_run() {
   task=$(printf '%s\n\n%s' "$raw" "$note")
 
   local out rc addr
-  out=$(hc run --bg --name "$name" --cwd "$dir" --label musey=1 --label "project=$proj" --label "tpl=$tpl" "$tpl" "$task" 2>&1)
+  out=$(hc run --bg --name "$name" --cwd "$dir" --label musey=1 --label "project=$proj" -- pi --model "$MODEL" "$task" 2>&1)
   rc=$?
   [ "$rc" -eq 0 ] || die "hc run failed: $out"
   addr=$(printf '%s' "$out" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("address",""))' 2>/dev/null)
@@ -358,10 +273,10 @@ cmd_run() {
   fi
 
   if [ "$JUST_JSON" = "1" ]; then
-    printf '{"address":"%s","name":"%s","role":"%s","cwd":"%s","parent":"%s","task":"%s"}\n' "$addr" "$name" "$tpl" "$dir" "$parent" "$raw"
+    printf '{"address":"%s","name":"%s","runtime":"%s","cwd":"%s","parent":"%s","task":"%s"}\n' "$addr" "$name" "$MODEL" "$dir" "$parent" "$raw"
   else
     echo "started ${addr:-?}"
-    echo "role:     $tpl"
+    echo "runtime:  $MODEL"
     echo "session:  $name"
     echo "cwd:      $dir"
     if [ -n "$parent" ]; then
@@ -400,7 +315,7 @@ EOF
     return 0
   fi
   if [ -z "$rows" ]; then
-    echo "no agents for this project yet - start one with: musey run <template> \"<task>\""
+    echo "no agents for this project yet - start one with: musey run \"<task>\""
     return 0
   fi
   printf '%-26s %-22s %-9s %-9s %s\n' NAME TEMPLATE STATE STATUS CWD
@@ -515,11 +430,9 @@ musey - terminal-first entry point for the Musey Herdr workbench
 Usage: musey [--cwd DIR] [--json] [--yes] <command> [args]
 
 Commands:
-  doctor                 check toolchain, templates, skills and leftovers
-  roles [keyword]        list the roles hc can start: name, description, command
-  templates              same as 'roles' (kept as an alias)
+  doctor                 check toolchain, runtime, skills and leftovers
   new <name>             worktree at ~/Desktop/<repo>-wt-<name>, branch feat/<name>
-  run <role> <task>      dispatch a role agent (unique session name, prints its address)
+  run <task>             dispatch a pi agent (unique session name, prints its address)
   ls                     list this project's agents
   watch <name>           follow an agent's output (ctrl-c to detach)
   wait <name>            wait for an agent to finish, then print last 40 lines
@@ -531,7 +444,7 @@ Commands:
 
 Global options:
   --cwd DIR    work on that directory instead of the current one
-  --name NAME  session name for 'musey run' (default: musey-<role>-<n>)
+  --name NAME  session name for 'musey run' (default: musey-agent-<n>)
   --json       machine-readable output
   --yes        skip confirmations
   --           end of options (use for messages starting with -)
@@ -549,8 +462,6 @@ usage_error() {
 case "$CMD" in
   ""|help|--help|-h) cmd_help ;;
   doctor) cmd_doctor "${ARGS[@]+"${ARGS[@]}"}" ;;
-  templates) cmd_roles "${ARGS[@]+"${ARGS[@]}"}" ;;
-  roles) cmd_roles "${ARGS[@]+"${ARGS[@]}"}" ;;
   new) cmd_new "${ARGS[@]+"${ARGS[@]}"}" ;;
   run) cmd_run "${ARGS[@]+"${ARGS[@]}"}" ;;
   ls) cmd_ls "${ARGS[@]+"${ARGS[@]}"}" ;;

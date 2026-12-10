@@ -1,5 +1,10 @@
 # 审计：pi 对接与可用性实测
 
+> **本报告基于删除前的版本；2026-12-10 已删除 LoopForge / 角色模板 / thinkrail 调研 / LoopX，相关结论作废。**
+> 正文保留原样（历史档案）。矩阵里涉及项目面板、角色模板的链路行已失效；仍然有效的硬伤是
+> 「待办面板串台」与「worktree 面板内派工没跑通」。
+> 矩阵第 4 行「目标面板」同样已失效 —— LoopX 于 2026-12-10 按用户指令删除，该面板及其结论作废。
+
 - 审计会话：t9d（`w18-pi-integration`，pi / trae-cn/deepseek-v4.1-flash-max）
 - 实测时间：2026-12-09 21:40–22:15
 - 截图目录：`docs/screenshots/pi-audit/`
@@ -13,7 +18,7 @@
 | 1 | 派工链路（musey run → pi → 左侧可见 → trae-cn → 回报父会话） | **通** | 见 §1 |
 | 2 | 待办面板（pi todo → 会话计划段 / 状态 / 来源标签 / 回灌） | **半通**（回灌未实测） | 见 §2 |
 | 3 | 项目面板（pi 推进需求状态 → 面板回写） | **不通** | 见 §3 |
-| 4 | 目标面板（目标 / 条款 / 证据与 pi 联动） | **没有联动** | 见 §4 |
+| 4 | 目标面板（目标 / 条款 / 证据与 pi 联动） | **没有联动**（该面板 2026-12-10 已删除，结论作废） | 见 §4 |
 | 5 | worktree 面板（面板内派工起 pi / 列表刷新） | **存疑（未跑通）** | 见 §5 |
 | 6 | 模板面板（手动运行角色 → 起 pi，抽 3 个） | **通**（面板按钮本身未点到） | 见 §6 |
 | 7 | 命令面板 / palette（搜「待办」「工作区」并打开） | **通** | 见 §7 |
@@ -47,7 +52,7 @@ parent:   t9d
 
 截图：`02-todo-panel-pi-session.png`、`03-todo-panel-status-synced.png`
 
-## §3 项目面板 —— 不通
+## §3 项目面板 —— 不通（**2026-12-10 面板已删除，本节仅留历史**）
 
 实测：手写一个项目文件 `~/.config/herdr-app/data/projects/p-audit.json`，给需求 `r-audit1` 挂上 `dispatch`（address=t9f，log 指向 t9f 的 pi 会话日志，at 早于该日志里的 todo 记录），然后让面板轮询。
 
@@ -60,11 +65,11 @@ parent:   t9d
 
 截图：`08-projects-status-writeback.png`
 
-## §4 目标面板 —— 没有联动
+## §4 目标面板 —— 没有联动（**2026-12-10 已删除，此节结论作废**）
 
 - 代码级：`mods/goals/{main,store,model}.js` 里没有任何 `hc` / `pi` / `session` 引用，目标面板只读写自己的 `~/.config/herdr-app/data/musey-goals/goals.json`
 - 实测：面板打开后只有空态「还没有目标」，与 pi 会话里的 todo 完全无关（截图 11）
-- 判断：**这不算 pi 对接缺口，不建议补**。目标面板是人工账本（目标 → 可验证结果 → 证据），让 pi 的 todo 直接改目标状态会把「验收」这一步自动化掉，和 LoopX 设计里「人工闸门」冲突；真正的缺口在 §3（需求级状态回写）
+- 判断：**这不算 pi 对接缺口，不建议补**。目标面板是人工账本（目标 → 可验证结果 → 证据），让 pi 的 todo 直接改目标状态会把「验收」这一步自动化掉，和 LoopX 设计里「人工闸门」冲突；真正的缺口在 §3（需求级状态回写）。**2026-12-10 更新：LoopX 按用户指令删除，该面板已不存在，本节结论随之作废**
 
 截图：`11-goals-panel.png`
 
@@ -93,7 +98,7 @@ herdr-app do tab.new --mod worktrees --props '{"action":"dispatch","path":"/User
 | evidence-slice | t9f | pi | trae-cn/deepseek-v4.1-flash-max |
 
 - 三个不同类型的角色都起来了、都进了左侧「智能体」、都跑出了回复
-- 11 个角色模板的 `command` 字段实测全部一致（`hc templates` → 11 条全是 `pi --model trae-cn/deepseek-v4.1-flash-max`），所以其余 8 个不再逐个起，理由是同一条 `command`、同一个 `hc run` 路径
+- 11 个角色模板的 `command` 字段实测全部一致（`hc templates` → 11 条全是 `pi --model trae-cn/deepseek-v4.1-flash-max`），所以其余 8 个不再逐个起，理由是同一条 `command`、同一个 `hc run` 路径（**2026-12-10 角色模板整套下线，此条仅留历史**）
 - 面板代码路径（`mods/hc-templates/store.js` `start()`）就是 `hc run --bg --keep --json --label herdr.space=… <name> <task>`，和上面实测同一条；差别只在 `--keep` 和多两个 label，不影响 agent 选择
 - 缺口记录：面板「运行」按钮在本次环境下点不到（可能是我这边坐标换算问题，不是面板 bug），建议人工复核一次
 
@@ -128,10 +133,15 @@ herdr-app do tab.new --mod worktrees --props '{"action":"dispatch","path":"/User
 
 截图：`09-todo-crosstalk-t9f-shows-t9d-plan.png`（错）、`10-todo-correct-t94.png`（对）
 
-## 汇总：要修的三件事
+## 汇总：要修的三件事（**2026-12-10 已按本轮删除指令修订**）
 
-1. **§8 串台**（优先级最高，影响待办 + 项目两个面板）——`piSessionFor` / `piLog` 的「最新日志」兜底改成「认不出就不显示」
-2. **§3 项目面板状态不回写**——`poll()` 从详情页提到面板级
+1. **§8 串台**（影响待办面板）——`piSessionFor` / `piLog` 的「最新日志」兜底改成「认不出就不显示」
+   （原写「影响待办 + 项目两个面板」；项目面板 2026-12-10 已删）
+2. ~~**§3 项目面板状态不回写**——`poll()` 从详情页提到面板级~~
+   **（2026-12-10 作废：`mods/projects/` 随 LoopForge 一起删除，这一条不再是待办）**
 3. **§5 worktree 面板内派工**——先人工复跑一次，确认是 props 匹配问题还是面板没挂载
 
-不修：§4 目标面板与 pi 无联动（设计如此）。
+不修：§4 目标面板与 pi 无联动（设计如此）—— 该面板 2026-12-10 已删除。
+
+> 2026-12-10 用户指令「待办清空，里面现有的待办不用做了」，上述第 1、3 条随之不再排期；
+> 任务书 `docs/briefs/w23-pi-panel-fixes.md` 留作历史档案。

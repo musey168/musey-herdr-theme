@@ -11,4 +11,4 @@ finish() {
   exit 0
 }
 # 仓库里不许出现的上游品牌名与外部来源痕迹
-BRAND='mattpocock|matt pocock|ask-matt|claude-handoff|git-guardrails|herdr-reviewr|herdr-annotate|awesome-herdr|jetbrains/thinkrail'
+BRAND='mattpocock|matt pocock|ask-matt|claude-handoff|git-guardrails|herdr-reviewr|herdr-annotate|awesome-herdr'

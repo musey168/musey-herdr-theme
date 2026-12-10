@@ -33,18 +33,5 @@ for d in mods/*/; do
 done
 [ -z "$NOTEST" ] && ok "每个自研 mod 都有 *.test.js（hc-templates 例外，已另派）" || bad "缺单测的 mod：$NOTEST"
 
-# 共享代码的副本必须和 shared/ 里的源一致（副本是生成物，源改了要重跑 tools/sync-shared.sh）。
-DRIFT=""
-for f in shared/*.js; do
-  [ -f "$f" ] || continue
-  base="$(basename "$f")"
-  for mod in todo projects; do
-    d="mods/$mod/$base"
-    [ -f "$d" ] || continue
-    cmp -s "$f" "$d" || DRIFT="$DRIFT $d"
-  done
-done
-[ -z "$DRIFT" ] && ok "共享代码副本和 shared/ 一致" || bad "共享代码副本过期（跑 tools/sync-shared.sh）：$DRIFT"
-
 if grep -rlniE "$BRAND" mods/ >/dev/null 2>&1; then bad "mods 里仍有上游品牌痕迹"; else ok "无上游品牌痕迹"; fi
 finish "mods"

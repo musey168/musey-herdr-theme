@@ -1,5 +1,7 @@
 # W18 pi 对接与可用性实测：每个面板、每条链路逐个真跑
 
+> 2026-12-10：本文涉及的功能已按用户指令删除（LoopForge / 角色模板 / thinkrail 调研 / LoopX 目标面板），本文件仅作历史档案。
+
 ## 背景（已核实）
 - 现在**总管和所有员工都是 pi**，供应商统一 `trae-cn`（pi 默认模型 `trae-cn/deepseek-v4.1-flash-max`）。
 - 11 个角色模板的 command 都是 `pi --model trae-cn/deepseek-v4.1-flash-max`。

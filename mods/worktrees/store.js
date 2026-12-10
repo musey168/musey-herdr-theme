@@ -3,8 +3,11 @@
 //
 // Only the git and core calls live here; the app's own state (spaces, agents) is read
 // in main.js.
-import { exec, hc, appHome, readTextFile, writeTextFile } from "herdr";
+import { exec, hc, appHome, readTextFile, writeTextFile, focused, agents } from "herdr";
 import { parseWorktrees, parseCounts, parseDirty, parseCwdPids } from "./model.js";
+
+// The one runtime a worker runs on.
+export const MODEL = "trae-cn/deepseek-v4.1-flash-max";
 
 // One git call. `out` is trimmed, `err` keeps git's own words.
 // Every call has a deadline: a git that hangs must not freeze the panel.
@@ -153,15 +156,10 @@ export async function killPids(pids) {
   return done;
 }
 
-// The role templates a worker can be started from.
+// What a worker can be started from. The role templates are gone: there is one
+// runtime left, so that is what the panel offers.
 export async function templates() {
-  const r = await hc(["templates", "--json"]);
-  if (r.code !== 0) return [];
-  try {
-    return JSON.parse(r.stdout || "{}").templates ?? [];
-  } catch {
-    return [];
-  }
+  return [{ name: "pi", description: `pi · ${MODEL}` }];
 }
 
 // The core's terminals: the ones running now, with the folder they sit in.
@@ -175,13 +173,45 @@ export async function terminals() {
   }
 }
 
+// The task text with the parent's address in it.
+//
+// The worker is a terminal of its own, so the $HC_TERMINAL_ID it sees is its own
+// address, not the one that dispatched it. The address has to be written into the
+// task. The note is ASCII on purpose: it travels through a shell into a terminal
+// whose locale may not be UTF-8, and a mangled note is worse than an English one.
+export function taskWithParent(task, parent) {
+  const note = parent
+    ? `[report] REQUIRED before you finish: run this command in the shell and wait for it to finish - hc send ${parent} "<one short line: what you did, which files>"
+Do not skip it and do not only describe it: the parent session waits for this message, and stops waiting only when it arrives.`
+    : `[report] REQUIRED before you finish: run "hc ls --table" to find the session that dispatched you (it is listed as the parent of yours), then run - hc send <parent-address> "<one short line: what you did, which files>"
+Do not skip it and do not only describe it: the parent session waits for this message, and stops waiting only when it arrives.`;
+  return `${String(task ?? "").trim()}\n\n${note}`;
+}
+
+// The session the worker reports back to.
+//
+// The panel sits in the left sidebar, so the terminal the person is in usually
+// still has the keyboard and `focused()` names it. When the panel itself has the
+// keyboard, `focused()` has no terminal; then the agent the layout shows is the
+// one to write to. With neither, the task tells the worker to find its parent.
+export function parentAddress() {
+  const f = focused();
+  if (f?.terminal) return f.terminal;
+  if (f?.agent) return f.agent;
+  const shown = agents().find((a) => a.focused);
+  return shown?.address ?? "";
+}
+
 // Starts a worker in a checkout. The label puts it in that checkout's space, so it
 // shows up in Herdr and its status is visible.
-export async function startWorker({ name, cwd, template, task, spaceId }) {
+//
+// The worker is pi, not a role template: the role templates are gone, and a worker
+// that runs on a fixed model is easier to reason about than one picked from a list.
+export async function startWorker({ name, cwd, task, spaceId, parent = parentAddress() }) {
   const args = ["run", "--bg", "--name", name, "--cwd", cwd];
   if (spaceId) args.push("--label", `herdr.space=${spaceId}`);
   args.push("--label", `musey.wt=${cwd}`);
-  args.push(template, task);
+  args.push("--", "pi", "--model", MODEL, taskWithParent(task, parent));
   const r = await hc(args);
   if (r.code !== 0) return { ok: false, error: (r.stderr || r.stdout || "派工失败").trim() };
   let address = "";

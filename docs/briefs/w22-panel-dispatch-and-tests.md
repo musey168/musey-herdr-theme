@@ -1,5 +1,7 @@
 # W22 面板派工回报地址 + hc-templates 单测 + worktree 面板缺口
 
+> 2026-12-10：本文涉及的功能已按用户指令删除（LoopForge / 角色模板 / thinkrail 调研 / LoopX 目标面板），本文件仅作历史档案。
+
 ## 背景
 
 - 审计 `docs/审计-功能盘点.md` 3.2：`mods/worktrees/store.js` 的 `startWorker()` 只把任务文本原样透传给

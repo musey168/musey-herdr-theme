@@ -41,11 +41,11 @@ export default class Worktrees extends View {
     this.repo = null;          // { root, main, name }: the repository the panel shows
     this.items = [];           // the checkouts, with their state
     this.agents = [];          // the core's terminals, for the dots
-    this.tpls = [];            // the role templates a worker can be started from
+    this.tpls = [];            // the runtimes a worker can be started from
     this.error = null;
     this.busy = false;
     this.target = null;        // the checkout the mode is about
-    this.tpl = null;           // the template chosen for a dispatch
+    this.tpl = null;           // the runtime a dispatch uses
     this.state = { archived: [], last: "", error: "", done: [] };
     this.rev = shared("worktrees.rev") ?? 0;
     this.newBranch = InputState.new({ placeholder: "分支名，如 feat/xxx" });
@@ -58,6 +58,7 @@ export default class Worktrees extends View {
       try {
         this.state = await readState();
         this.tpls = await templates();
+        this.tpl = this.tpls[0]?.name ?? null;
         await this.refresh(cx);
         await this.actFromProps(cx);
       } catch (e) {
@@ -262,14 +263,14 @@ export default class Worktrees extends View {
 
   // Starts a worker in a checkout. It lands in that checkout's space, so it shows
   // up in Herdr and its state is visible.
-  async send(item, template, task, cx) {
-    if (!item || !template || !task) return;
+  async send(item, task, cx) {
+    if (!item || !task) return;
     const names = this.agents.map((a) => a.name).filter(Boolean);
     const name = workerName(item.branch ?? item.path, names);
     this.busy = true;
     cx.notify();
     const spaceId = await this.ensureSpace(item.path);
-    const r = await startWorker({ name, cwd: item.path, template, task, spaceId });
+    const r = await startWorker({ name, cwd: item.path, task, spaceId });
     this.busy = false;
     if (!r.ok) {
       this.fail(r.error, cx);
@@ -281,13 +282,13 @@ export default class Worktrees extends View {
     await this.refresh(cx);
     this.changed();
     this.closeSelf();
-    notify({ title: "已派工", body: `${name} · ${template} · ${item.branch ?? item.path}`, level: "success" });
+    notify({ title: "已派工", body: `${name} · pi · ${item.branch ?? item.path}`, level: "success" });
   }
 
   // The dispatch form's button: what is in the form goes out.
   dispatch(cx) {
     const task = this.task.value().trim();
-    this.send(this.target, this.tpl, task, cx);
+    this.send(this.target, task, cx);
   }
 
   // Takes a checkout out: the processes in it, then the space, then the checkout.
@@ -370,7 +371,7 @@ export default class Worktrees extends View {
       if (action === "open") this.open(item);
       else if (action === "archive") await this.archive(item, cx);
       else if (action === "delete") await this.remove(item, p.keepWip ?? true, cx);
-      else if (action === "dispatch") await this.send(item, p.template ?? this.tpls[0]?.name, p.task ?? "", cx);
+      else if (action === "dispatch") await this.send(item, p.task ?? "", cx);
       return;
     }
     // A dialog or a menu: it knows which checkout it is about.
@@ -658,7 +659,8 @@ export default class Worktrees extends View {
       .child(this.branchFields(t, cx));
   }
 
-  // Which template, what task, and the button that sends it.
+  // What task, and the button that sends it. There is one runtime left (pi), so
+  // there is nothing to choose.
   dispatchForm(t, cx) {
     const item = this.target;
     if (!item) return div();
@@ -667,22 +669,11 @@ export default class Worktrees extends View {
         .child(div().flex_none().text_size(S().small).font_semibold().child(`派工到 ${branchOf(item)}`))
         .child(div().flex_1())
         .child(this.button(t, "wt-cancel-dispatch", "取消", () => this.cancel(cx))))
-      .child(v_flex().max_h(72).overflow_y_scrollbar().gap(4)
-        .children(this.tpls.map((tpl) => h_flex().id(`wt-tpl-${tpl.name}`).h(22).px(7).gap(6).items_center()
-          .rounded(6).flex_none()
-          .bg(this.tpl === tpl.name ? t.selected : t.raised)
-          .text_size(S().tiny)
-          .text_color(this.tpl === tpl.name ? t.foreground : t.muted)
-          .cursor_pointer().hover((s) => s.bg(t.hover))
-          .on_mouse_down("left", stop)
-          .on_click((_e, c) => { this.tpl = tpl.name; c.notify(); })
-          .child(div().font_semibold().child(tpl.name))
-          .child(div().text_color(t.dim).truncate().child(tpl.description ?? "")))))
       .child(h_flex().h(30).gap(6).items_center()
         .child(div().flex_1().h(30).px(8).flex().items_center().rounded(6).border_1().border_color(t.border)
           .bg(t.background)
           .child(Input.new(this.task).flex_1().min_w(0).h_full().text_size(S().small).text_color(t.foreground)))
-        .child(this.button(t, "wt-send", "派工", () => this.dispatch(cx), this.busy || !this.tpl)));
+        .child(this.button(t, "wt-send", "派工", () => this.dispatch(cx), this.busy)));
   }
 
   // A checkout with changes in it: nothing is thrown away without a word.

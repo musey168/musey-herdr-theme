@@ -1,5 +1,7 @@
 # W16 布局逐元素对齐 + 真实点击验证
 
+> 2026-12-10：本文涉及的功能已按用户指令删除（LoopForge / 角色模板 / thinkrail 调研 / LoopX 目标面板），本文件仅作历史档案。
+
 ## 背景（已核实）
 - 主题布局：`layouts/musey-herdr-theme.json`（唯一主题），已安装到 `~/.config/herdr-app/layouts/musey-herdr-theme.json`。
 - 左侧栏现在的顺序：**spaces → agents → worktrees → sidebar-todo**（worktrees 与 sidebar-todo 由

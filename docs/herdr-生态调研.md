@@ -2,6 +2,9 @@
 
 > 调研时间：2026-12-09。范围：`topic:herdr`（2834 个仓库）与 GitHub 搜 `herdr mods` 的结果，
 > 每个项目读 README 原文，不看二手介绍。本文只做功能盘点与取舍判断，不引用任何项目的代码、文案或素材。
+>
+> **2026-12-10 更新**：本文涉及的 LoopForge（项目面板）、角色模板、LoopX（目标面板）已按用户指令先后删除，
+> 本文转为历史考证档案；正文里的取舍结论保留原文，涉及这些功能的「现状」描述已就地标注。
 
 ## 一、结论先行
 
@@ -183,7 +186,7 @@ tsk 自动建 git worktree、开 Herdr workspace、起 agent，任务卡变成�
 | 文件浏览器 / 文件预览（Better Files / file-viewer / powertools file-editor） | 终端侧有 nvim，app 侧再做一个是重复劳动；需求优先级低于评审回路 |
 | 手机端 / Telegram / 浏览器远程（herdr-remote、ovis、collie、pairfob 等） | 我们的场景是本机单人工作台，远程客户端要维护另一套生命周期 |
 | 会话流程图（zoetrope）、会话分析洞察 | 依赖读 Claude Code / Codex 的内部 transcript 格式，版本一改就坏；我们拿不到稳定的结构化历史 |
-| 多 agent 编排框架（dori-superagent、ccswarm、numbrone、boadij/pi-herdsman） | 我们已经有 34 个角色模板 + `docs/调度协议.md`，再套一层编排是重复抽象 |
+| 多 agent 编排框架（dori-superagent、ccswarm、numbrone、boadij/pi-herdsman） | 我们已经有 `musey run` 派工 + `docs/调度协议.md`，再套一层编排是重复抽象（2026-12-10 角色模板下线，原先的「34 个角色模板」依据已作废） |
 | 看板流水线（herdr-board 的列 = 阶段 + 人工闸门） | 值得抄模型，但当前只有本机单人 + 一台 Mac 的资源，流水线闸门用不上；等真有多人协作再上 |
 | 扩展市场 / 第三方 mod SDK | 我们的扩展单位就是 mod，不需要面向第三方的 SDK |
 | herdr-radar 式的侧栏重做 | app 侧 agents 栏已有，我们只借它的状态语义，不重做列表 |

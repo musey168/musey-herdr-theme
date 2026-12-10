@@ -370,24 +370,10 @@
                           }
                         },
                         {
-                          "id": "projects",
-                          "type": "block",
-                          "content": {
-                            "mod": "projects"
-                          }
-                        },
-                        {
                           "id": "todo",
                           "type": "block",
                           "content": {
                             "mod": "todo"
-                          }
-                        },
-                        {
-                          "id": "goals",
-                          "type": "block",
-                          "content": {
-                            "mod": "goals"
                           }
                         }
                       ],

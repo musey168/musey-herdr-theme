@@ -1,5 +1,7 @@
 # W17 功能审计：冗余 / 重复 / 缺失 / 是否做完
 
+> 2026-12-10：本文涉及的功能已按用户指令删除（LoopForge / 角色模板 / thinkrail 调研 / LoopX 目标面板），本文件仅作历史档案。
+
 ## 背景（已核实的事实，别再重新论证）
 - 项目：`/Users/csb/Desktop/musey-herdr-theme`，Herdr 主题 + 自研面板。**官方自带能力一律不动**，不自造运行时。
 - 现有自研 mod 五个：`mods/todo`（待办）、`mods/projects`（LoopForge 项目与需求）、`mods/goals`（LoopX 目标与验收）、

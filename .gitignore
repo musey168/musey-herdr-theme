@@ -5,5 +5,3 @@ i18n/zh/*.src.json
 __pycache__/
 *.pyc
 .dispatch/
-# 生成物：shared/*.js 由 tools/sync-shared.sh（install.sh 会调）复制到各 mod，改源文件不要改副本
-mods/*/agent-log.js

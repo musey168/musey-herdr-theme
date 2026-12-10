@@ -1,5 +1,7 @@
 # W15 社区角色模板 11 个的正文与描述中文化
 
+> 2026-12-10：本文涉及的功能已按用户指令删除（LoopForge / 角色模板 / thinkrail 调研 / LoopX 目标面板），本文件仅作历史档案。
+
 ## 背景（已核实）
 - 本机 11 个社区角色模板在 `~/.config/herdr-core/templates/*.md`（来源见 `tools/install-community-templates.sh`：
   fde-toolkit 5 个 + jeff-arn 6 个通用角色）。仓库自研模板 0 个，别再提「33 个自研模板」。

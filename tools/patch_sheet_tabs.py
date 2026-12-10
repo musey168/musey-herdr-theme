@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把顶栏改成 Musey 的那一排：文件 / 待办 / 项目 / 目标 / 模板，图标同一套彩色卡片。
+"""把顶栏改成 Musey 的那一排：文件 / 待办 / 目标 / 模板，图标同一套彩色卡片。
 
 为什么合成一个脚本：这一排按钮全在同一个官方文件
 ~/.config/herdr-app/mods/sheet-tabs/main.js 里。以前拆成四个脚本（顶栏按钮、面板图标、
@@ -7,7 +7,7 @@
 （N15 踩过）。现在一次读 → 顺序改 → 一次写回 → 一次 herdr-app check。
 
 改的四件事，按顺序：
-  1. 顶栏按钮：去掉官方的「变更」，加上自研的「项目」「目标」（J10）。
+  1. 顶栏按钮：去掉官方的「变更」，以及已下线的自研「项目」按钮。
   2. 面板图标：官方 panelButton 的 svg() 换成 image()，图标换成同一套彩色卡片；
      顺带把「模板」按钮的取图路径换到我们自己的图标。
   3. 模板按钮：在「文件」后面插「模板」。
@@ -63,13 +63,13 @@ HELPER_ANCHOR = "    const windowIcon = name =>"
 # 按钮按这个顺序接在「文件」后面。
 BUTTONS = [
     ("todo", '        .child(todoButton())\n'),
-    ("projects", '        .child(panelButton("projects", "项目", "mods/projects/icons/panel.svg"))\n'),
-    ("goals", '        .child(panelButton("goals", "目标", "mods/goals/icons/panel.svg"))\n'),
     ("template", '        .child(templateButton())\n'),
 ]
 
 FILES_LINE = re.compile(r'( *\.when\(panelIcons && enabled\.includes\("files"\)[^\n]*\)\n)')
 CHANGES_LINE = re.compile(r' *\.when\(panelIcons && enabled\.includes\("changes"\)[^\n]*\)\n')
+# 已下线的自研按钮：装过旧版的机器上还留着那一行，这次一并摘掉。
+GONE_BUTTON_LINE = re.compile(r' *\.child\(panelButton\("(projects|goals)"[^\n]*\)\n')
 
 ICON_FROM = ".child(svg(icon).size(14))"
 ICON_TO = ".child(image(icon).w(14).h(14))"
@@ -112,6 +112,9 @@ def patch(src):
     src, n = CHANGES_LINE.subn("", src)
     if n:
         done.append("去掉官方「变更」按钮")
+    src, n = GONE_BUTTON_LINE.subn("", src)
+    if n:
+        done.append("去掉已下线的「项目」「目标」按钮")
 
     # 2 + 4 的准备：两个按钮的 helper，插在 windowIcon 前面（稳定锚点）。
     for mark, helper in (

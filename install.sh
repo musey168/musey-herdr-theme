@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 一键恢复 Musey 的 Herdr 工作台主题：布局 / mods / 角色模板 / 界面汉化 / 个人约定
+# 一键恢复 Musey 的 Herdr 工作台主题：布局 / mods / 提示词模板 / 界面汉化 / 个人约定
 set -euo pipefail
 # bash 3.2 在 UTF-8 locale 下会把紧跟变量展开的中文字符并进变量名，强制单字节解析
 # （python3 / node 在 C locale 下自动走 UTF-8 模式，中文输出不受影响）
@@ -21,8 +21,6 @@ fi
 echo "  已装 $THEME"
 
 echo "== 2/6 自研 mods =="
-# 共享代码（shared/*.js）复制进各 mod：Herdr 禁止跨 mod import，只能靠复制分发
-bash "$HERE/tools/sync-shared.sh"
 for d in "$HERE"/mods/*/; do
   [ -d "$d" ] || continue
   name="$(basename "$d")"
@@ -30,16 +28,27 @@ for d in "$HERE"/mods/*/; do
   cp -R "$d". "$APP/mods/$name/"
   echo "  已装 mod: $name"
 done
+# 清掉已下线的自研 mod：LoopForge 的 mods/projects 与 LoopX 的 mods/goals 于 2026-12-10 按用户指令删除
+for stale in projects goals; do
+  if [ -d "$APP/mods/$stale" ]; then
+    rm -rf "$APP/mods/$stale"
+    echo "  已清理已下线的 mod: $stale"
+  fi
+done
+for stale in projects musey-goals; do
+  if [ -d "$APP/data/$stale" ]; then
+    rm -rf "$APP/data/$stale"
+    echo "  已清理已下线的数据: data/$stale"
+  fi
+done
 
-echo "== 3/6 角色模板 =="
-mkdir -p "$HOME/.config/herdr-core/templates"
-if compgen -G "$HERE/templates/*.md" >/dev/null 2>&1; then
-  cp "$HERE"/templates/*.md "$HOME/.config/herdr-core/templates/"
-  echo "  已装 $(ls "$HERE"/templates/*.md | wc -l | tr -d ' ') 个自研模板"
-else
-  echo "  自研模板目录为空（当前用社区模板试用，见 tools/install-community-templates.sh）"
+echo "== 3/6 提示词模板 =="
+# 角色模板已于 2026-12-10 按用户指令全部下线，这里把机器上残留的清掉
+if [ -d "$HOME/.config/herdr-core/templates" ]; then
+  rm -f "$HOME"/.config/herdr-core/templates/*.md
+  rmdir "$HOME/.config/herdr-core/templates" 2>/dev/null || true
+  echo "  已清理角色模板目录"
 fi
-
 # 提示词模板：点一下插进对话框那一类
 mkdir -p "$HOME/.config/herdr-core/prompts"
 if compgen -G "$HERE/prompts/*.md" >/dev/null 2>&1; then
@@ -61,14 +70,6 @@ for f in "$HERE"/prompts/*.md; do
   [ -e "$f" ] || continue
   basename "$f" >> "$PROMPT_MANIFEST"
 done
-# 清理我们自己的旧模板残留；带 source 字段的是社区模板，不动
-for f in "$HOME"/.config/herdr-core/templates/*.md; do
-  [ -e "$f" ] || continue
-  b="$(basename "$f")"
-  if grep -q '^source: ' "$f"; then continue; fi
-  if [ ! -e "$HERE/templates/$b" ]; then rm -f "$f"; echo "  已清理旧模板: $b"; fi
-done
-
 echo "== 4/6 常驻技能 =="
 mkdir -p "$HOME/.codex/skills"
 for d in "$HERE"/skills/*/; do

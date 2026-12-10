@@ -1,5 +1,7 @@
 # W11 员工运行时切 pi + 供应商切 trae-cn
 
+> 2026-12-10：本文涉及的功能已按用户指令删除（LoopForge / 角色模板 / thinkrail 调研 / LoopX 目标面板），本文件仅作历史档案。
+
 ## 背景（已核实的事实，别再重新论证）
 - 本机 `pi` 1.8.0 在 `~/.local/bin/pi`，provider 是 `magpie`（本地网关 127.0.0.1:3425）。
 - magpie 里 `minimax-code/*` 额度已耗尽，pi 用该模型时会在 undici 解压拦截器里崩
