@@ -23,13 +23,13 @@
 ## 这是什么
 
 一套装到 **Herdr** 上的中文主题布局 + 自研面板：
-官方自带的终端、标签页、空间、会话一个不动，官方没有的那几块（工作区面板、待办账、
+官方自带的终端、标签页、空间、会话一个不动，官方没有的那几块（待办账、
 提示词模板）由本仓库自己写。
 
 装完你会得到：
 
-- 一个主题布局 `musey-herdr-theme`：左侧栏三段、顶栏三个面板按钮、右侧面板区；
-- 3 个自研面板 mod：待办、工作区、模板；
+- 一个主题布局 `musey-herdr-theme`：左侧栏两段、顶栏三个面板按钮、右侧面板区；
+- 2 个自研面板 mod：待办、模板；
 - 14 个提示词模板、14 个常驻技能，以及 465 条界面汉化。
 
 走的是纯自研路线：不装第三方生态 mod，不自己造运行时，agent 跑在官方终端里。
@@ -50,10 +50,10 @@ cd musey-herdr-theme
 | 步骤 | 干什么 | 装到哪 |
 | --- | --- | --- |
 | 1 主题布局 | 拷布局文件，`layout.set` + `layout.switch` | `~/.config/herdr-app/layouts/` |
-| 2 自研 mods | 拷 `mods/*` 三个面板，清掉已下线的 mod 与数据 | `~/.config/herdr-app/mods/` |
+| 2 自研 mods | 拷 `mods/*` 两个面板，清掉已下线的 mod 与数据 | `~/.config/herdr-app/mods/` |
 | 3 提示词模板 | 拷 `prompts/*.md`，清掉本机残留的角色模板 | `~/.config/herdr-core/prompts/` |
 | 4 常驻技能 | 拷 `skills/*` | `~/.codex/skills/` |
-| 5 界面汉化 | 回写译文，再打三个补丁脚本（顶栏按钮、官方 worktree 入口下线、左栏挂工作区） | 内置 mod 的原位文件 |
+| 5 界面汉化 | 回写译文，再打两个补丁脚本（顶栏按钮、官方 worktree 入口下线） | 内置 mod 的原位文件 |
 | 6 个人约定 | 装 `AGENTS.local.md`，把 `bin/musey` 链到 `~/.local/bin/` | `~/.config/herdr-app/`、`~/.local/bin/` |
 
 装完在命令面板里搜 `musey-herdr-theme` 切过去，或者：
@@ -84,9 +84,11 @@ hc ls --table                   # 官方命令：看活着的终端
 | --- | --- | --- |
 | 空间 | 〔官〕 | 按机器 / 仓库分组的工作位置 |
 | 智能体 | 〔官〕 | 当前空间每个终端会话一行，子会话挂在父会话下面 |
-| 工作区 | 〔研〕 | `mods/worktrees`：全部检出、分支名、ahead-behind、未提交数；新建 worktree 并建 space；面板内派工；状态点（橙=等你 / 绿=完成 / 红=阻塞 / 灰=空闲）；已归档收起 |
 
-顺序是空间 → 智能体 → 工作区，三段共用同一套间距和字号。
+顺序是空间 → 智能体，两段共用同一套间距和字号。
+
+> 2026-12-10 用户指令删掉左栏「工作区」面板（`mods/worktrees`），官方
+> 「新建/打开 worktree…」入口也一并下线。要开 worktree 走终端 `musey new <名字>`。
 
 ### 顶栏：切面板
 
@@ -151,7 +153,7 @@ hc run --bg --name <会话名> --cwd <目录> -- pi --model trae-cn/deepseek-v4.
 graph TB
   subgraph REPO["仓库"]
     L["主题布局<br/>layouts/musey-herdr-theme.json"]
-    M["自研面板 3 个<br/>mods/todo · worktrees<br/>hc-templates"]
+    M["自研面板 2 个<br/>mods/todo · hc-templates"]
     T["提示词模板 14<br/>prompts/*.md"]
     S["常驻技能 14<br/>skills/*/SKILL.md"]
     B["终端入口<br/>bin/musey"]
@@ -182,7 +184,6 @@ musey-herdr-theme/
 │   └── musey-herdr-theme.json   唯一主题布局：左栏 + 主窗格 + 右侧面板区 + 模板列
 ├── mods/
 │   ├── todo/                    待办面板：会话计划 + 项目账
-│   ├── worktrees/               左侧栏「工作区」面板
 │   └── hc-templates/            模板面板：提示词模板
 ├── prompts/                     14 个提示词模板，点一下插进对话框
 ├── skills/                      14 个自研常驻技能（装到 ~/.codex/skills）
@@ -194,7 +195,6 @@ musey-herdr-theme/
 │   ├── apply.py                 译文回写界面源码，改完 node --check
 │   ├── patch_sheet_tabs.py      顶栏按钮一次改完（变更→待办/模板）+ 统一图标
 │   ├── patch_worktree_menu.py   下线官方 worktree 入口
-│   ├── patch_layout_worktrees.py 把「工作区」挂进左栏
 │   ├── clean_shared_keys.py     清掉 shared.json 里已删 mod 的死键
 │   ├── panel-icons/             顶栏按钮用的图标
 │   └── acceptance/              五个验收脚本 + run-all.sh
@@ -211,7 +211,6 @@ musey-herdr-theme/
 │   ├── 本机约定.md              装成 ~/.config/herdr-app/AGENTS.local.md
 │   ├── 提示词分层.md            提示词 / 技能 / 规则怎么分层
 │   ├── 提示词模板.md            14 个提示词模板清单
-│   ├── worktree面板.md          工作区面板的设计与取舍
 │   ├── 会话与worktree布局调研.md 信息架构调研（含已删除功能的考证）
 │   ├── herdr-生态调研.md        Herdr 生态开源项目盘点（含已删除功能的考证）
 │   ├── 待办与评审方案.md        待办面板方案（含已删除功能的考证）

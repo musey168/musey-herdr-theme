@@ -1,8 +1,0 @@
-{
-  "place": "none",
-  "title": "工作区",
-  "overlay": { "width": 680, "height": 620 },
-  "palette": [
-    { "title": "工作区", "command": "mod.open", "args": { "name": "worktrees" }, "words": "worktree 工作区 分支 派工 归档" }
-  ]
-}

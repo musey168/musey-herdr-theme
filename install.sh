@@ -28,14 +28,15 @@ for d in "$HERE"/mods/*/; do
   cp -R "$d". "$APP/mods/$name/"
   echo "  已装 mod: $name"
 done
-# 清掉已下线的自研 mod：LoopForge 的 mods/projects 与 LoopX 的 mods/goals 于 2026-12-10 按用户指令删除
-for stale in projects goals; do
+# 清掉已下线的自研 mod：LoopForge 的 mods/projects、LoopX 的 mods/goals、
+# 工作区面板 mods/worktrees 均于 2026-12-10 按用户指令删除
+for stale in projects goals worktrees; do
   if [ -d "$APP/mods/$stale" ]; then
     rm -rf "$APP/mods/$stale"
     echo "  已清理已下线的 mod: $stale"
   fi
 done
-for stale in projects musey-goals; do
+for stale in projects musey-goals worktrees; do
   if [ -d "$APP/data/$stale" ]; then
     rm -rf "$APP/data/$stale"
     echo "  已清理已下线的数据: data/$stale"
@@ -85,10 +86,9 @@ python3 "$HERE/tools/apply.py" herdr
 # 顶栏一排按钮一次改完：去掉「变更」、加项目/目标/待办/模板、图标换同一套彩色卡片。
 # 内置 sheet-tabs 升级后会被重解压，这里必须重跑；幂等，连跑两次第二次零改动。
 python3 "$HERE/tools/patch_sheet_tabs.py"
-# 官方「新建/打开 worktree…」入口下线：它写 ~/.herdr/worktrees/，和自研左栏不互通
+# 官方「新建/打开 worktree…」入口下线：自研工作区面板已于 2026-12-10 按用户指令删除，
+# 官方那套写 ~/.herdr/worktrees/，与本仓库的 musey new 路径不互通，两个入口都收掉
 python3 "$HERE/tools/patch_worktree_menu.py"
-# W4：worktree 面板挂进左栏（与空间/智能体并列）。待办按钮留在右上角顶栏，不放左栏
-python3 "$HERE/tools/patch_layout_worktrees.py"
 # 清掉已删 mod 留在 shared.json 里的死键（幂等）
 python3 "$HERE/tools/clean_shared_keys.py"
 
